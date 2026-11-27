@@ -416,6 +416,15 @@ test('a feed that was sampling and then fails reports Recovering with its last g
   assert.equal(again.lastGoodAt, good.at);
 });
 
+test('a failed sample keeps its error message, so a bad reply is not mistaken for a connection problem', async () => {
+  const feed = stubbedFeed('vertical', idleStream(), {
+    GetSceneItemList: () => { throw new TypeError('scene item list changed shape'); },
+  });
+  const sample = await feed.inspect();
+  assert.equal(sample.state, 'Offline');
+  assert.equal(sample.error, 'scene item list changed shape');
+});
+
 test('portrait camera geometry and full-bleed come from GetSceneItemTransform, not the scene item list', async () => {
   const camera = 'Portrait · OBS Virtual Camera';
   const fullFrame = { boundsType: 'OBS_BOUNDS_SCALE_OUTER', cropToBounds: true, boundsWidth: 720, boundsHeight: 1280,
