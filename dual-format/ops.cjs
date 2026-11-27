@@ -127,13 +127,16 @@ class Feed {
         browserInScene: !!find(portrait ? overlayName : 'Cricket Overlay'), micInScene: !!find(microphone),
         micMuted: mute?.inputMuted ?? null, micVolumeDb: volume?.inputVolumeDb ?? null };
     } catch (err) {
+      // lastGoodAt carries through unstable and failed samples. Only a feed that once sampled is Recovering;
+      // one that never reached OBS stays Offline instead of reading as a connection that dropped.
+      const lastGoodAt = before?.at ?? before?.lastGoodAt;
       if (err.code === 'unstable') {
         this.retryAt = 0;
-        return this.last = { state: 'Recovering', reason: 'OBS scene or input just changed' };
+        return this.last = { state: 'Recovering', reason: 'OBS scene or input just changed', lastGoodAt };
       }
       await this.disconnect();
       this.retryAt = Date.now() + Math.min(24_000, 750 * 2 ** Math.min(this.failures++, 6)) + Math.random() * 500;
-      return this.last = { state: before ? 'Recovering' : 'Offline', reason: 'No stable authenticated sample', lastGoodAt: before?.at ?? before?.lastGoodAt };
+      return this.last = { state: lastGoodAt ? 'Recovering' : 'Offline', reason: 'No stable authenticated sample', lastGoodAt };
     }
   }
 }

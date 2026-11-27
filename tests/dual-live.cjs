@@ -393,6 +393,28 @@ test('a new stream session starts its drop and frame counters from zero', async 
   assert.equal(sample.state, 'Warning');
 });
 
+test('a feed that never sampled OBS stays Offline when retries fail', async () => {
+  const feed = new Feed('horizontal', path.join(__dirname, 'no-obs-profile'), 4455); // no config here, so every connect fails
+  assert.equal((await feed.inspect()).state, 'Offline');
+  feed.retryAt = 0;
+  assert.equal((await feed.inspect()).state, 'Offline');
+});
+
+test('a feed that was sampling and then fails reports Recovering with its last good time', async () => {
+  const feed = stubbedFeed('horizontal');
+  const good = await feed.inspect();
+  assert.equal(good.state, 'Idle');
+  feed.connect = async () => { throw new Error('socket closed'); };
+  feed.retryAt = 0;
+  const failed = await feed.inspect();
+  assert.equal(failed.state, 'Recovering');
+  assert.equal(failed.lastGoodAt, good.at);
+  feed.retryAt = 0;
+  const again = await feed.inspect();
+  assert.equal(again.state, 'Recovering');                      // a second failure keeps the same good time
+  assert.equal(again.lastGoodAt, good.at);
+});
+
 // ---- HTTP surface -------------------------------------------------------
 
 async function serve(t, options) {
