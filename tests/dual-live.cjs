@@ -425,6 +425,18 @@ test('a failed sample keeps its error message, so a bad reply is not mistaken fo
   assert.equal(sample.error, 'scene item list changed shape');
 });
 
+test('the sample carries render and encoder totals, so the soak can compute lag rates', async () => {
+  const feed = stubbedFeed('horizontal', idleStream(), {
+    GetStats: { activeFps: 30, cpuUsage: 10, memoryUsage: 500, outputSkippedFrames: 2, outputTotalFrames: 450,
+      renderSkippedFrames: 1, renderTotalFrames: 900 },
+  });
+  const sample = await feed.inspect();
+  assert.equal(sample.renderSkipped, 1);
+  assert.equal(sample.renderTotal, 900);
+  assert.equal(sample.encoderSkipped, 2);
+  assert.equal(sample.encoderTotal, 450);
+});
+
 test('portrait camera geometry and full-bleed come from GetSceneItemTransform, not the scene item list', async () => {
   const camera = 'Portrait · OBS Virtual Camera';
   const fullFrame = { boundsType: 'OBS_BOUNDS_SCALE_OUTER', cropToBounds: true, boundsWidth: 720, boundsHeight: 1280,
