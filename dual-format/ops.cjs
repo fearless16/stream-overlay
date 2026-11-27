@@ -138,7 +138,9 @@ class Feed {
       }
       await this.disconnect();
       this.retryAt = Date.now() + Math.min(24_000, 750 * 2 ** Math.min(this.failures++, 6)) + Math.random() * 500;
-      return this.last = { state: lastGoodAt ? 'Recovering' : 'Offline', reason: 'No stable authenticated sample', lastGoodAt };
+      // error is for `ops status` only; the operator page shows whitelisted fields and never this text.
+      return this.last = { state: lastGoodAt ? 'Recovering' : 'Offline', reason: 'No stable authenticated sample', lastGoodAt,
+        error: String(err?.message ?? err).slice(0, 200) };
     }
   }
 }
