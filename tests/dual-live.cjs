@@ -315,7 +315,7 @@ test('status reports blockers and the last result without secrets', async () => 
 
 const idleStream = () => ({ outputActive: false, outputReconnecting: false, outputBytes: 0, outputTotalFrames: 0, outputSkippedFrames: 0 });
 
-function stubbedFeed(label, stream = idleStream()) {
+function stubbedFeed(label, stream = idleStream(), overrides = {}) {
   const feed = new Feed(label, '', label === 'vertical' ? 4456 : 4455);
   feed.calls = { connect: 0, requests: [] };
   feed.stream = stream;
@@ -331,6 +331,7 @@ function stubbedFeed(label, stream = idleStream()) {
     GetSceneList: { currentProgramSceneName: 'Scene' },
     GetInputList: { inputs: [] },
     GetSceneItemList: { sceneItems: [] },
+    ...overrides,
   };
   feed.connect = async function connect() {
     feed.calls.connect += 1;
@@ -413,6 +414,30 @@ test('a feed that was sampling and then fails reports Recovering with its last g
   const again = await feed.inspect();
   assert.equal(again.state, 'Recovering');                      // a second failure keeps the same good time
   assert.equal(again.lastGoodAt, good.at);
+});
+
+test('portrait camera geometry and full-bleed come from GetSceneItemTransform, not the scene item list', async () => {
+  const camera = 'Portrait · OBS Virtual Camera';
+  const fullFrame = { boundsType: 'OBS_BOUNDS_SCALE_OUTER', cropToBounds: true, boundsWidth: 720, boundsHeight: 1280,
+    positionX: 0, positionY: 0, rotation: 0, alignment: 5, sourceWidth: 2560, sourceHeight: 1440 };
+  const feed = stubbedFeed('vertical', idleStream(), {
+    GetSceneList: { currentProgramSceneName: 'Portrait · Live' },
+    GetInputList: { inputs: [{ inputName: camera }, { inputName: 'Portrait · Commentary Mic' }] },
+    // The item list entry carries no transform; the geometry has to come from GetSceneItemTransform.
+    GetSceneItemList: { sceneItems: [{ sourceName: camera, sceneItemId: 7, sceneItemEnabled: true },
+      { sourceName: 'Portrait · Graphics', sceneItemId: 8, sceneItemEnabled: true }] },
+    GetSceneItemTransform: { sceneItemTransform: fullFrame },
+    GetSourceScreenshot: { imageData: 'data:image/png;base64,AAAA' },
+    GetInputMute: { inputMuted: false },
+    GetInputVolume: { inputVolumeDb: -6 },
+  });
+  const sample = await feed.inspect();
+  assert.equal(sample.state, 'Idle', sample.reason);
+  assert.deepEqual(sample.cameraGeometry, [2560, 1440]);
+  assert.equal(sample.fullBleed, true);
+  assert.equal(sample.cameraInScene, true);
+  assert.equal(sample.browserInScene, true);
+  assert.ok(feed.calls.requests.includes('GetSceneItemTransform'));
 });
 
 // ---- HTTP surface -------------------------------------------------------

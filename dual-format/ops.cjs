@@ -90,6 +90,8 @@ class Feed {
       if (this.changed) throw Object.assign(new Error('OBS state changed during sample'), { code: 'unstable' });
       const find = source => items.sceneItems.find(item => item.sourceName === source && item.sceneItemEnabled);
       const cam = find(camera);
+      // Crop and bounds come from GetSceneItemTransform: the scene item list does not document them.
+      const camTransform = cam ? (await this.call('GetSceneItemTransform', { sceneName: scene.currentProgramSceneName, sceneItemId: cam.sceneItemId })).sceneItemTransform : null;
       if (portrait && cam && (!this.picture || at - this.picture.at >= 5000)) {
         const sample = await this.call('GetSourceScreenshot', { sourceName: camera, imageFormat: 'png', imageWidth: 64 });
         this.picture = { at, state: cameraSample(sample.imageData) };
@@ -122,8 +124,8 @@ class Feed {
         virtualCam: virtual.outputActive, bytes, kbps, frames: stream.outputTotalFrames, drops: stream.outputSkippedFrames,
         recentDropPct: total ? Number((100 * drops / total).toFixed(2)) : null, renderSkipped: stats.renderSkippedFrames,
         encoderSkipped: stats.outputSkippedFrames, cameraInScene: !!cam && !!input(camera),
-        cameraGeometry: cam && [cam.sceneItemTransform.sourceWidth, cam.sceneItemTransform.sourceHeight], picture: this.picture?.state,
-        ...(portrait && { fullBleed: !!fullBleed(cam?.sceneItemTransform) }),
+        cameraGeometry: camTransform ? [camTransform.sourceWidth, camTransform.sourceHeight] : undefined, picture: this.picture?.state,
+        ...(portrait && { fullBleed: !!fullBleed(camTransform) }),
         browserInScene: !!find(portrait ? overlayName : 'Cricket Overlay'), micInScene: !!find(microphone),
         micMuted: mute?.inputMuted ?? null, micVolumeDb: volume?.inputVolumeDb ?? null };
     } catch (err) {
