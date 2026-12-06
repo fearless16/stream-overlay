@@ -43,11 +43,12 @@ Wired into `chat-overlay.html` with three lines:
 | method | purpose |
 | --- | --- |
 | `handleChat(message)` | called for every live `youtube-chat` WebSocket message |
-| `play({ name, amount, source })` | force a performance (manual testing) |
+| `play({ name, amount, source })` | synchronously accept/reject a request; playback follows the asynchronous browser claim |
+| `setEnabled(boolean)` | allow stickers, or immediately stop and remove only stickers |
 | `stop(reason)` | abort instantly (Escape also does this) |
 | `isBusy()` | `true` while the fullscreen stage is claimed |
 | `status()` | diagnostics snapshot (frames, long frames, cooldown, cloud size) |
-| `configure({ triggers, duration, cooldown })` | retune without editing code |
+| `configure({ triggers, duration })` | retune without editing code; cooldown stays fixed at two minutes |
 
 Matching (case-insensitive substring) checks, in order:
 
@@ -70,6 +71,63 @@ de-duplicated, so an OBS refresh or WS reconnect never re-fires the moment.
 
 ## No-overlap guarantee
 
+### Operator restriction and cooldown
+
+The existing overlay Controls → Animations section has a **Disgusting Sticker:
+ON / OFF** button (initially ON). OFF immediately stops a running sticker and
+removes queued stickers without touching donations or other animations. Chat
+and emoji display continue normally. Ignored messages are never replayed on ON.
+
+There is one **global 120-second cooldown**, measured from actual animation
+start, not message arrival or animation end. While a sticker is queued, playing,
+or cooling down, additional triggers are discarded, not deferred. At most one
+sticker can wait in the shared FIFO. A fresh message is needed after cooldown.
+Manual `play()` and the URL demo obey the same restrictions. BRB rejects new
+requests; a previously queued sticker can wait for BRB to end.
+
+The switch and cooldown have independent localStorage keys:
+`cricket-sticker-fx-enabled-v2` and `cricket-sticker-fx-cooldown-v2`. Playback
+never writes the switch, and OFF/ON never writes the cooldown. Existing
+`cricket-sticker-fx-state-v1` settings are read for backwards-compatible migration.
+They survive refresh/reopening in the same browser profile and origin, and sync
+to other same-origin windows. Even a rapid OFF/ON stops the previous playback.
+Separate browsers/profiles/origins do not share this state (including OBS versus
+ordinary Chrome). OFF/ON, Escape and Reset All do not reset the deadline.
+If storage fails, in-memory restrictions remain active and diagnostics/Controls
+show a warning; persistence across a restart cannot then be guaranteed.
+
+Chromium Web Locks reserve one sticker across same-origin instances, including
+time waiting in the FIFO. Other instances discard their request immediately;
+they never wait on the lock. The lock releases on finish, cancellation, navigation,
+or browser closure. A missing, failed, or hung coordination API blocks playback
+with a visible warning (two-second acquisition timeout); a fresh request retries.
+`play()` returning true means **accepted for checking**, not proof of playback.
+Use `status().claiming`, `pending`, `playing`, and events to observe the outcome.
+The shared FIFO preserves request ordering and gives asynchronous starters their
+full animation duration after readiness, with a separate startup watchdog.
+
+The active countdown uses `performance.now()`, not the adjustable Windows clock.
+The saved deadline uses the browser's monotonic epoch (`timeOrigin + now`), and
+reading the same record cannot rebase or extend the active countdown. Restored
+remaining time is bounded to two minutes. This protects active sessions and normal
+refresh from wall-clock jumps; accurate elapsed time after a complete browser/PC
+restart **combined with a changed system clock** cannot be guaranteed without an
+external trusted clock. No server, OBS configuration or audio path is changed.
+
+Controls show Ready, Queued, Playing, Cooldown m:ss, or Disabled. Countdown work
+runs only while Controls is open and the document is visible. The standalone
+preview has the same switch/status, with no permanent status-polling interval.
+`status()` includes enabled, cooldownMs, claiming, pending, health, storageError,
+coordinationError and bounded rejection counters. `?stickerDebug=1`
+adds diagnostic logs; spam does not produce a UI event per message.
+
+Run `npm run test:sticker-controls` for focused restriction/recovery and race tests.
+Coverage includes simultaneous instances, stale OFF/ON, clock jumps, elapsed
+cooldown across refresh, lock timeout/failure, cancellation before grant, FIFO
+timing, owner closure, legacy settings, and the actual `file://` preview. The
+72-hour simulation checks start/cancel lifecycle cleanup, not 72 hours of rendered
+video. Browser playback/performance tests are not live OBS certification.
+
 **Current overlay integration:** `animation-stage.js` now supplies a shared
 FIFO. In `chat-overlay.html`, stickers wait their turn instead of pre-empting
 or dropping likes/member/viewer alerts. Super Chats use `money-fx/` instead;
@@ -86,8 +144,8 @@ The module owns a single fullscreen stage and enforces exclusivity both ways:
   early while `StickerFX.isBusy()` is true.
 - While BRB is active the moment is skipped — BRB is an operator state, not an
   animation, and must stay visible.
-- If a second sticker arrives mid-performance it is queued (one max, latest
-  wins) and starts after a 1.4 s anti-spam cooldown.
+- Additional stickers during a performance or cooldown are discarded; no
+  delayed backlog is created, including in the standalone preview.
 - Turning BRB on mid-performance stops the sticker immediately (MutationObserver).
 
 Nothing else in `chat-overlay.html` changes: no markup, no z-index, no
@@ -164,7 +222,7 @@ StickerFX.status()
 
 - Duration: `StickerFX.configure({ duration: 8200 })` (min 4500 ms; the beat
   sheet is tuned for 7600 ms).
-- Cooldown: `StickerFX.configure({ cooldown: 3000 })`.
+- Cooldown: fixed at 120000 ms; `configure()` cannot shorten or disable it.
 - Size: `--sfx-size` in `sticker-fx.css` (default `min(66vh, 58vw)`).
 - Palette: `--sfx-orange`, `--sfx-red`, `--sfx-gold` on `#sfx-root`.
 - Cloud density: regenerate with `--count 5200` (or lower for weak machines).
@@ -194,9 +252,12 @@ before `sticker-fx.js`.
 
 ## Rollback
 
-Remove the three link/script lines from `chat-overlay.html` and delete
-`sticker-fx/`. The three `isBusy()` guards become inert when the module is
-missing, so no other code needs to change.
+For an immediate operational rollback, turn **Disgusting Sticker: OFF** in the
+actual overlay profile (in OBS, use Browser Source → Interact). This leaves all
+other animations running. Code rollback should restore only the reviewed sticker,
+preview, queue, test and package changes from a known saved revision; preserve
+unrelated work. Do not delete the feature directory or clear cooldown storage as
+a routine recovery step. No server restart, OBS restart or audio reset is needed.
 
 ## Limits
 

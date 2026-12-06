@@ -40,7 +40,12 @@ const virtualClock = require('./helpers/animation-clock.cjs');
       for (const socket of wsServer.clients) socket.send(JSON.stringify(data));
       await delay(60);
     };
-    const tick = ms => page.evaluate(ms => window.__advance(ms), ms);
+    const tick = async ms => {
+      // Native Web Locks are asynchronous; finish their I/O before jumping the
+      // simulated timer clock, rather than spuriously expiring startup guards.
+      await page.waitForFunction(() => !StickerFX.status().claiming, { polling: 10, timeout: 5000 });
+      await page.evaluate(ms => window.__advance(ms), ms);
+    };
     await tick(4500); // finish original sticker's warm-up before assertions
     await page.evaluate(() => {
       window.__events = [];

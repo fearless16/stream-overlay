@@ -136,8 +136,12 @@
   will-change: transform, opacity;
   mix-blend-mode: screen;
 }
+/* Fade up to the loop's first pose, then loop: starting the loop directly
+   jumped the aura from 0 to 0.30 opacity in one frame. */
 #sfx-root.sfx-active .sfx-aura {
-  animation: sfxAura 5.4s ease-in-out var(--sfx-t-solidify) infinite;
+  animation:
+    sfxAuraIn 360ms ease-out var(--sfx-t-solidify) forwards,
+    sfxAura 5.4s ease-in-out calc(var(--sfx-t-solidify) + 360ms) infinite;
 }
 
 /* impact flash: one soft pop at solidify, one hard hit at the roar */
@@ -276,8 +280,12 @@
   flex: 0 0 auto;
   will-change: transform;
 }
+/* Ease from rest into the loop's first pose, then loop: starting the loop
+   directly snapped the sticker 7px down and 0.9deg over in one frame. */
 #sfx-root.sfx-active .sfx-sticker-wrap {
-  animation: sfxFloat 4.8s ease-in-out var(--sfx-t-float) infinite;
+  animation:
+    sfxFloatIn 1.2s ease-in-out var(--sfx-t-float) forwards,
+    sfxFloat 4.8s ease-in-out calc(var(--sfx-t-float) + 1.2s) infinite;
 }
 
 .sfx-sticker {
@@ -424,6 +432,10 @@
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
+@keyframes sfxAuraIn {
+  from { opacity: 0;    transform: scale(0.94) translateY(0); }
+  to   { opacity: 0.30; transform: scale(0.94) translateY(0); }
+}
 @keyframes sfxAura {
   0%, 100% { opacity: 0.30; transform: scale(0.94) translateY(0); }
   50%      { opacity: 0.50; transform: scale(1.04) translateY(-5px); }
@@ -456,7 +468,7 @@
   to   { opacity: 0.24; transform: scale(0.972); }
 }
 @keyframes sfxSolidify {
-  0%   { opacity: 0.24; transform: scale(0.982); }
+  0%   { opacity: 0.24; transform: scale(0.972); }
   42%  { opacity: 1;    transform: scale(1.016); }
   100% { opacity: 1;    transform: scale(1); }
 }
@@ -484,6 +496,10 @@
   0%   { opacity: 0;    transform: scale(0.35) rotate(0deg); }
   16%  { opacity: 0.8; }
   100% { opacity: 0;    transform: scale(1.32) rotate(4deg); }
+}
+@keyframes sfxFloatIn {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  to   { transform: translate3d(0, 7px, 0) rotate(-0.9deg); }
 }
 @keyframes sfxFloat {
   0%, 100% { transform: translate3d(0, 7px, 0) rotate(-0.9deg); }

@@ -263,6 +263,47 @@ test('an unreadable portrait state is never reported as idle or stopped', async 
   assert.doesNotMatch(result.message, /Nothing was sending/);
 });
 
+test('a stop that cannot reach OBS says nothing was sent, and does not blame OBS for refusing', async () => {
+  const r = rig({ tallState: tall({ sending: true, state: 'Healthy' }) });
+  r.V.call = async request => {
+    r.events.push(`vertical:${request}`);
+    throw Object.assign(new Error('OBS socket is down; nothing was sent'), { code: 'not-sent' });
+  };
+  const { token } = r.controller.arm('stop-portrait');
+  const result = await r.controller.stop('portrait', token);
+  assert.equal(result.ok, false);
+  assert.match(result.steps.join('\n'), /StopStream not sent \(OBS socket was down\); nothing was sent/);
+  assert.doesNotMatch(result.steps.join('\n'), /acknowledged/);
+  assert.deepEqual(r.events, ['vertical:StopStream']);
+});
+
+test('a horizontal start that cannot reach OBS starts nothing and says nothing was sent', async () => {
+  const r = rig();
+  r.H.call = async request => {
+    r.events.push(`horizontal:${request}`);
+    throw Object.assign(new Error('OBS socket is down; nothing was sent'), { code: 'not-sent' });
+  };
+  const { token } = r.controller.arm('go-live');
+  const result = await r.controller.goLive(token);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /nothing was sent/);
+  assert.deepEqual(r.events, ['horizontal:StartStream']);
+});
+
+test('a portrait start that cannot reach OBS says nothing was sent and leaves horizontal running', async () => {
+  const r = rig({ wideState: wide({ sending: true, state: 'Healthy' }) });
+  r.V.call = async request => {
+    r.events.push(`vertical:${request}`);
+    throw Object.assign(new Error('OBS socket is down; nothing was sent'), { code: 'not-sent' });
+  };
+  const { token } = r.controller.arm('go-live');
+  const result = await r.controller.goLive(token);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /nothing was sent/);
+  assert.match(result.message, /Horizontal was left running/);
+  assert.deepEqual(r.events, ['vertical:StartStream']);
+});
+
 test('StopStream acknowledged, then an unreadable sample, is not reported as stopped', async () => {
   const r = rig({ tallState: tall({ sending: true, state: 'Healthy' }) });
   let acknowledged = false;
@@ -392,6 +433,11 @@ test('a new stream session starts its drop and frame counters from zero', async 
   const sample = await feed.inspect();
   assert.equal(sample.recentDropPct, 1);                       // 3 dropped of 300 frames
   assert.equal(sample.state, 'Warning');
+});
+
+test('a command with no OBS socket is rejected as not sent, not as a null-reference error', async () => {
+  const feed = new Feed('vertical', path.join(__dirname, 'no-obs-profile'), 4456);
+  await assert.rejects(feed.call('StopStream'), error => error.code === 'not-sent' && /nothing was sent/.test(error.message));
 });
 
 test('a feed that never sampled OBS stays Offline when retries fail', async () => {

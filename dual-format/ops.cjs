@@ -59,7 +59,11 @@ class Feed {
       'InputRemoved', 'SceneItemRemoved', 'VirtualcamStateChanged']) obs.on(event, () => { this.changed = true; });
     await bounded(obs.connect(`ws://127.0.0.1:${this.port}`, config.server_password, { rpcVersion: 1 }));
   }
-  call(request, data) { return bounded(this.obs.call(request, data)); }
+  // No socket means the command cannot be sent. Say so, instead of a null-reference error that reads like an OBS refusal.
+  call(request, data) {
+    if (!this.obs) return Promise.reject(Object.assign(new Error('OBS socket is down; nothing was sent'), { code: 'not-sent' }));
+    return bounded(this.obs.call(request, data));
+  }
   // One sample at a time per feed. Overlapping callers (status polls, stop's wait loop) share the
   // in-flight sample; without this a second caller could race connect() and disconnect the first.
   inspect() {

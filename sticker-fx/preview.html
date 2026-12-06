@@ -46,6 +46,7 @@
   .harness .row button { margin-bottom: 7px; }
   .harness .note { font-size: 10px; line-height: 1.5; color: rgba(255,255,255,0.5); margin-top: 6px; }
   #status { margin-top: 8px; font: 11px/1.5 ui-monospace, monospace; color: #8ce99a; white-space: pre-wrap; min-height: 40px; }
+  #stickerStatus { margin: 2px 0 10px; font-size: 12px; line-height: 1.5; color: #ffd7a8; }
 
   /* Fake fullscreen overlays used to prove stage exclusivity */
   .fake-overlay {
@@ -68,8 +69,10 @@
 <body>
 <div class="scene"></div>
 
-<div class="harness">
+<div class="harness open" id="stickerControls">
   <h1>Sticker FX Harness</h1>
+  <button id="stickerToggleBtn" type="button" aria-pressed="true" disabled>Disgusting Sticker: ON</button>
+  <div id="stickerStatus" role="status">Loading sticker controls…</div>
   <button class="hot" onclick="StickerFX.play({ name: 'Rahul S.', source: 'preview' })">▶ Play DISGUSTING moment</button>
   <button onclick="StickerFX.play({ name: 'ThisIsAnExtremelyLongViewerNameToStressTheCaption', source: 'preview' })">▶ Play with very long name</button>
   <button onclick="StickerFX.play({ name: 'SuperFan', amount: '$5.00', source: 'preview' })">▶ Play as super chat</button>
@@ -83,7 +86,7 @@
   </div>
   <button onclick="StickerFX.stop('preview-stop')">■ Stop</button>
   <div id="status">idle</div>
-  <div class="note">Start a fake overlay, then press Play: the sticker stage must pre-empt it. While BRB is on, Play must be skipped.</div>
+  <div class="note">Two-minute cooldown. OFF stops stickers only. Settings apply to this browser profile/origin—not a separate OBS profile. Start a fake overlay, then Play to check exclusivity.</div>
 </div>
 
 <div id="like-overlay" class="fake-overlay">LIKE</div>
@@ -101,6 +104,7 @@
     log.push(`[${new Date(e.detail.at).toLocaleTimeString()}] ${e.detail.type}` +
       (e.detail.reason ? ' — ' + e.detail.reason : '') +
       (e.detail.stats ? ` (${e.detail.stats.frames}f, ${e.detail.stats.longFrames} long, max ${e.detail.stats.maxGap}ms)` : ''));
+    if (log.length > 4) log.shift();
     render();
   });
   function fake(id) {
@@ -110,13 +114,6 @@
   function fakeBRB() {
     document.getElementById('brb-overlay').classList.toggle('active');
   }
-  setInterval(() => {
-    if (window.StickerFX) {
-      const s = StickerFX.status();
-      document.getElementById('status').textContent =
-        `busy=${s.playing} pending=${s.pending} cooldown=${s.cooldownMs}ms\n` + log.slice(-3).join('\n');
-    }
-  }, 400);
 </script>
 </body>
 </html>

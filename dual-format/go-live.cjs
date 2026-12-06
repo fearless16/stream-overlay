@@ -73,6 +73,10 @@ function createGoLive({ horizontal, vertical, browserHealth, gate, keysOk, now =
       steps.push(`${label}: ${request} acknowledged`);
       return 'ok';
     } catch (error) {
+      if (error.code === 'not-sent') {
+        steps.push(`${label}: ${request} not sent (OBS socket was down); nothing was sent`);
+        return 'not-sent';
+      }
       const outcome = error.code === 'timeout' ? 'timeout' : 'rejected';
       steps.push(`${label}: ${request} ${outcome === 'timeout' ? 'timed out' : 'was not acknowledged'}; not retried`);
       return outcome;
@@ -122,7 +126,9 @@ function createGoLive({ horizontal, vertical, browserHealth, gate, keysOk, now =
         if (started !== 'ok') {
           return { ok: false, message: started === 'timeout'
             ? 'Horizontal start timed out, so it may or may not be running. Portrait was not started. Check horizontal OBS before retrying.'
-            : 'Horizontal did not start. Portrait was not started.' };
+            : started === 'not-sent'
+              ? 'Horizontal did not start: the OBS socket was down, so nothing was sent. Portrait was not started.'
+              : 'Horizontal did not start. Portrait was not started.' };
         }
         const healthy = await until(async () => {
           const { wide } = await sample();
@@ -142,7 +148,9 @@ function createGoLive({ horizontal, vertical, browserHealth, gate, keysOk, now =
       if (started !== 'ok') {
         return { ok: false, message: started === 'timeout'
           ? 'Portrait start timed out, so it may or may not be running. Horizontal was left running. Check portable OBS and Studio; do not retry blindly.'
-          : 'Portrait start was not acknowledged. Horizontal was left running. Check portable OBS and Studio; do not retry blindly.' };
+          : started === 'not-sent'
+            ? 'Portrait was not started: the OBS socket was down, so nothing was sent. Horizontal was left running.'
+            : 'Portrait start was not acknowledged. Horizontal was left running. Check portable OBS and Studio; do not retry blindly.' };
       }
       const sending = await until(async () => (await sample()).tall.sending);
       return sending
@@ -166,7 +174,9 @@ function createGoLive({ horizontal, vertical, browserHealth, gate, keysOk, now =
       if (!targets.length) return { ok: true, message: 'Nothing was sending. Nothing changed.' };
       let confirmed = true;
       for (const [label, feed] of targets) {
-        const acknowledged = (await act(feed, 'StopStream', label, steps)) === 'ok';
+        const sent = await act(feed, 'StopStream', label, steps);
+        const acknowledged = sent === 'ok';
+        const missed = sent === 'not-sent' ? 'StopStream not sent' : 'StopStream not acknowledged';
         let lastSeen = null;
         const idle = await until(async () => {
           lastSeen = await feed.inspect();
@@ -174,8 +184,8 @@ function createGoLive({ horizontal, vertical, browserHealth, gate, keysOk, now =
         });
         const reading = lastSeen?.sending === true ? 'still sending' : 'state unreadable';
         if (idle && acknowledged) steps.push(`${label}: stopped`);
-        else if (idle) steps.push(`${label}: already idle (StopStream was not acknowledged)`);
-        else steps.push(`${label}: ${acknowledged ? 'stop acknowledged' : 'StopStream not acknowledged'}; ${reading} after 20 seconds`);
+        else if (idle) steps.push(`${label}: already idle (${missed})`);
+        else steps.push(`${label}: ${acknowledged ? 'stop acknowledged' : missed}; ${reading} after 20 seconds`);
         confirmed &&= !!idle;
       }
       return confirmed

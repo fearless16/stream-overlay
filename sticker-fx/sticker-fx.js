@@ -21,11 +21,12 @@
 
    Public API (window.StickerFX):
      handleChat(message)   inspect a parsed YouTube chat message
-     play(options)         force a play (name, amount, source)
+     play(options)         request a play (obeys operator switch / cooldown)
+     setEnabled(boolean)   enable, or stop and discard queued stickers
      stop(reason)          abort immediately
      isBusy()              true while the fullscreen stage is claimed
      status()              diagnostics snapshot
-     configure({...})      triggers / duration / cooldown
+      configure({...})      triggers / duration (cooldown is fixed)
 
    Stage contract: while isBusy() is true no other fullscreen overlay may
    start; when a sticker starts it pre-empts the transient like / new-viewer
@@ -63,7 +64,7 @@
       duration: 7600,
     },
     outroLead: 620,       // ms of fade before duration ends
-    cooldown: 1400,       // ms between performances (anti-spam)
+    cooldown: 120000,     // global ms from the start of a real performance
     maxSeen: 240,
     particlePool: 280,
     ambientRate: 30,      // embers per second
@@ -76,12 +77,17 @@
     playing: false,
     warming: false,
     warmed: false,
-    pending: null,
+    pending: false,
+    enabled: true,
+    storageError: false,
+    coordinationError: false,
+    claiming: false,
+    rejected: { disabled: 0, cooldown: 0, busy: 0, brb: 0 },
     seen: new Set(),
     seenOrder: [],
     cooldownUntil: 0,
     raf: 0,
-    timers: { out: 0, end: 0, pending: 0, burst: 0, pop: 0, warm: 0 },
+    timers: { out: 0, end: 0, burst: 0, pop: 0, warm: 0 },
     stats: { frames: 0, longFrames: 0, maxGap: 0, startedAt: 0 },
     lastReason: 'init',
   };
@@ -96,6 +102,21 @@
   let stickerImg = null;
   let echoImg = null;
   let brbObserver = null;
+  const STORAGE_KEY = 'cricket-sticker-fx-state-v1';
+  // Separate writers: playback must never overwrite an operator's switch.
+  const ENABLED_KEY = 'cricket-sticker-fx-enabled-v2';
+  const COOLDOWN_KEY = 'cricket-sticker-fx-cooldown-v2';
+  const LOCK_NAME = 'cricket-sticker-fx-playback-v2';
+  let controlsTimer = 0;
+  let cooldownId = null;
+  let requestRevision = 0;
+  let releaseClaim = null;
+  let settleClaim = null;
+  let playbackRevision = 0;
+  let unsavedEnabled = null;
+  const storageFailures = { read: false, write: false };
+  const steadyNow = () => performance.timeOrigin + performance.now();
+  const cooldownMs = () => Math.max(0, state.cooldownUntil - performance.now());
 
   const W = 1920;
   const H = 1080;
@@ -114,7 +135,108 @@
         detail: Object.assign({ type, at: Date.now() }, detail || {}),
       }));
     } catch (_) { /* older Chromium */ }
+    renderControls();
   }
+
+  function storageFailed(err, operation = 'read') {
+    if (!state.storageError) console.warn('[StickerFX] State persistence unavailable; using in-memory controls.', err);
+    storageFailures[operation] = true;
+    state.storageError = true;
+  }
+
+  function restoreSettings() {
+    try {
+      const enabled = JSON.parse(localStorage.getItem(ENABLED_KEY) || 'null');
+      const saved = JSON.parse(localStorage.getItem(COOLDOWN_KEY) || 'null');
+      const legacy = enabled === null || saved === null ?
+        JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') : null;
+      if (typeof enabled === 'boolean') state.enabled = enabled;
+      else if (typeof legacy?.enabled === 'boolean') state.enabled = legacy.enabled;
+      if (unsavedEnabled !== null) state.enabled = unsavedEnabled;
+      if (saved && typeof saved.id === 'string' && Number.isFinite(saved.until) &&
+          Number.isFinite(saved.duration) && saved.duration >= 0 && saved.duration <= 120000) {
+        if (saved.id !== cooldownId) {
+          // Re-reading the same record must not extend or rebase the countdown.
+          state.cooldownUntil = performance.now() + Math.min(saved.duration, Math.max(0, saved.until - steadyNow()));
+          cooldownId = saved.id;
+        }
+      } else if (!cooldownId && Number.isFinite(legacy?.cooldownUntil)) {
+        state.cooldownUntil = performance.now() + Math.min(120000, Math.max(0, legacy.cooldownUntil - Date.now()));
+        cooldownId = 'legacy';
+      }
+      storageFailures.read = false;
+      state.storageError = storageFailures.write || unsavedEnabled !== null;
+    } catch (err) { storageFailed(err); }
+  }
+
+  function saveSetting(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      storageFailures.write = false;
+      state.storageError = storageFailures.read || unsavedEnabled !== null;
+      return true;
+    } catch (err) { storageFailed(err, 'write'); return false; }
+  }
+
+  function beginCooldown() {
+    cooldownId = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${steadyNow()}-${Math.random()}`;
+    state.cooldownUntil = performance.now() + CONFIG.cooldown;
+    saveSetting(COOLDOWN_KEY, { id: cooldownId, until: steadyNow() + CONFIG.cooldown, duration: CONFIG.cooldown });
+  }
+
+  function releaseReservation() {
+    const release = releaseClaim;
+    releaseClaim = null;
+    release?.();
+  }
+
+  function renderControls() {
+    if (controlsTimer) { clearTimeout(controlsTimer); controlsTimer = 0; }
+    const button = document.getElementById('stickerToggleBtn');
+    const label = document.getElementById('stickerStatus');
+    if (!button || !label) return;
+    button.disabled = false;
+    button.textContent = 'Disgusting Sticker: ' + (state.enabled ? 'ON' : 'OFF');
+    button.setAttribute('aria-pressed', String(state.enabled));
+    const seconds = Math.ceil(cooldownMs() / 1000);
+    label.textContent = !state.enabled ? 'Disabled' : state.playing ? 'Playing' : state.pending ? 'Queued' :
+      seconds ? `Cooldown ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Ready';
+    if (state.storageError) label.textContent += ' · Settings not saved';
+    if (state.coordinationError) label.textContent += ' · Playback blocked: coordination unavailable';
+    // Only tick the operator countdown when its panel is open. No idle interval.
+    if (state.enabled && !state.playing && !state.pending && seconds &&
+        (document.getElementById('ctrl-panel')?.classList.contains('open') ||
+         document.getElementById('stickerControls')?.classList.contains('open')) && !document.hidden) {
+      controlsTimer = setTimeout(renderControls, 1000);
+    }
+  }
+
+  function setEnabled(enabled) {
+    restoreSettings();
+    state.enabled = !!enabled;
+    if (saveSetting(ENABLED_KEY, state.enabled)) {
+      unsavedEnabled = null;
+      state.storageError = storageFailures.read || storageFailures.write;
+    } else {
+      unsavedEnabled = state.enabled;
+    }
+    if (!state.enabled) {
+      stop('sticker-disabled');
+    }
+    log('operator switch', state.enabled);
+    emit('enabled', { enabled: state.enabled });
+    return state.enabled;
+  }
+
+  function reject(reason) {
+    state.rejected[reason]++;
+    log('skipped', reason);
+    // Avoid one DOM event / UI update per spam message; counters remain exact.
+    if (state.rejected[reason] === 1) emit('skipped', { reason });
+    return false;
+  }
+
+  restoreSettings();
 
   function clearTimers() {
     for (const key of Object.keys(state.timers)) {
@@ -291,9 +413,17 @@
      Run the actual timeline once at boot behind an almost-invisible root so
      the first viewer trigger is warm. It is cancelled the moment a real
      performance (or stop) arrives. */
+  let warmRetry = 0;
   function warm() {
-    if (window.AnimationStage?.isBusy()) return;
-    if (state.warmed || state.playing || state.warming || document.hidden) return;
+    warmRetry = 0;
+    if (!state.enabled) return;
+    if (state.warmed || state.playing || state.warming) return;
+    // A busy stage or a hidden source at boot is temporary: try again later
+    // rather than leave the first real performance cold.
+    if (window.AnimationStage?.isBusy() || document.hidden) {
+      warmRetry = setTimeout(warm, 2000);
+      return;
+    }
     build();
     if (!root || !stickerImg) return;
     if (!stickerImg.complete || !stickerImg.naturalWidth) {
@@ -415,6 +545,10 @@
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
+  // Mirrors sfxCondense in sticker-fx.css (from / to scale).
+  const CONDENSE_START_SCALE = 0.960;
+  const CONDENSE_END_SCALE = 0.972;
+
   function startCloud() {
     if (!cloud.ready || !cloudCtx || !stickerImg) return;
 
@@ -427,7 +561,9 @@
     cloud.start = performance.now();
     cloudCanvas.style.visibility = 'visible';
     const k = W / cr.width;
-    const size = sr.width * k;
+    // The sticker is measured at sfxCondense's start scale; aim the cloud at
+    // the scale it has when the cloud hands over (sfxCondense's end).
+    const size = sr.width * k * (CONDENSE_END_SCALE / CONDENSE_START_SCALE);
     const cx = (sr.left + sr.width / 2 - cr.left) * k;
     const cy = (sr.top + sr.height / 2 - cr.top) * k;
 
@@ -649,6 +785,8 @@
 
   /* ── performance lifecycle ────────────────────────────────────────────── */
   function start(req) {
+    restoreSettings();
+    if (!state.enabled || state.playing || cooldownMs() > 0 || brbActive()) return false;
     build();
     if (!root || state.playing) return false;
 
@@ -679,11 +817,9 @@
     void root.offsetWidth;
 
     state.playing = true;
+    beginCooldown();
     state.warmed = true;
     state.lastReason = (req && req.source) || 'manual';
-    emit('start', { name: rawName, amount: (req && req.amount) || null, source: state.lastReason });
-    log('start', rawName, state.lastReason);
-
     startParticles();
     startCloud();
 
@@ -708,6 +844,10 @@
     }, Math.max(300, TL.duration - CONFIG.outroLead));
 
     state.timers.end = setTimeout(() => finish('complete'), TL.duration);
+    // Publish only after all resources exist, so an immediate operator stop
+    // from a listener cannot leave newly-created timers or a ghost rAF behind.
+    emit('start', { name: rawName, amount: (req && req.amount) || null, source: state.lastReason });
+    log('start', rawName, state.lastReason);
     return true;
   }
 
@@ -716,6 +856,7 @@
     state.playing = false;
     clearTimers();
     stopParticles();
+    releaseReservation();
 
     if (root) {
       root.classList.remove('sfx-active', 'sfx-out');
@@ -728,65 +869,122 @@
       maxGap: Math.round(state.stats.maxGap * 10) / 10,
       ms: Math.round(performance.now() - state.stats.startedAt),
     };
-    state.cooldownUntil = performance.now() + CONFIG.cooldown;
     emit('end', { reason, stats });
     log('end', reason, stats);
-
-    if (state.pending) schedulePending(CONFIG.cooldown);
   }
 
   function stop(reason) {
+    settleClaim?.(false);
+    settleClaim = null;
+    requestRevision++;
+    state.claiming = false;
     if (state.warming) endWarm();
     state.lastReason = reason || 'stopped';
-    state.pending = null;
-    if (state.timers.pending) {
-      clearTimeout(state.timers.pending);
-      state.timers.pending = 0;
-    }
+    // Release the reservation and stage as well as pixels. Cleanup below calls
+    // finish directly, so cancelling a running job cannot recurse into stop.
+    state.pending = false;
     finish(state.lastReason);
-  }
-
-  function schedulePending(delay) {
-    if (state.timers.pending) clearTimeout(state.timers.pending);
-    state.timers.pending = setTimeout(() => {
-      state.timers.pending = 0;
-      const next = state.pending;
-      state.pending = null;
-      if (next) request(next);
-    }, Math.max(0, delay));
+    window.AnimationStage?.cancelKind('sticker', state.lastReason);
+    releaseReservation();
+    renderControls();
   }
 
   function request(req) {
+    if (state.playing || state.pending) return reject('busy');
+    if (cooldownMs() > 0) return reject('cooldown');
+    restoreSettings();
+    if (!state.enabled) return reject('disabled');
+    if (cooldownMs() > 0) return reject('cooldown');
+    if (brbActive()) return reject('brb');
+    if (window.AnimationStage?.status().queued >= 1024) return false;
     if (state.warming) endWarm();
+    if (!navigator.locks?.request) {
+      state.coordinationError = true;
+      renderControls();
+      return false; // Fail closed rather than pretend localStorage is a mutex.
+    }
+    const revision = ++requestRevision;
+    state.pending = true;
+    state.claiming = true;
+    let resolveReady;
+    let claimTimer = 0;
+    const claimReady = new Promise(resolve => {
+      resolveReady = granted => { clearTimeout(claimTimer); claimTimer = 0; resolve(granted); };
+      settleClaim = resolveReady;
+    });
+    claimTimer = setTimeout(() => {
+      if (revision !== requestRevision) return;
+      stop('coordination-timeout');
+      state.coordinationError = true;
+      renderControls();
+    }, 2000);
+    const cancel = reason => {
+      if (revision !== requestRevision) return;
+      requestRevision++;
+      state.claiming = false;
+      state.pending = false;
+      resolveReady(false);
+      if (settleClaim === resolveReady) settleClaim = null;
+      finish(reason);
+      releaseReservation();
+      emit('cancelled', { reason });
+    };
+    const run = async () => {
+      const granted = await claimReady;
+      if (revision !== requestRevision) return false;
+      state.pending = false;
+      let started = false;
+      try { started = granted && start(req); }
+      catch (err) { finish('start-error'); releaseReservation(); throw err; }
+      if (!started) {
+        releaseReservation();
+        renderControls();
+        return false;
+      }
+      playbackRevision = revision;
+      return () => { if (state.playing && playbackRevision === revision) finish('stage-release'); };
+    };
+    // Reserve the FIFO position synchronously, before later animations arrive.
     if (window.AnimationStage) {
-      return window.AnimationStage.enqueue('sticker', () => {
-        if (state.warming) endWarm();
-        start(req);
-        return () => { if (state.playing) stop('stage-release'); };
-      }, TL.duration + 80);
+      if (!window.AnimationStage.enqueue('sticker', run, TL.duration + 80, cancel)) {
+        cancel('queue-full');
+        return false;
+      }
+    } else {
+      run().catch(err => { console.warn('[StickerFX] Playback failed.', err); stop('start-error'); });
     }
-    if (state.playing) {
-      state.pending = req; // latest wins; one queued performance max
-      log('busy — queued', req.name);
-      emit('queued', { name: req.name });
-      return false;
-    }
-
-    const wait = state.cooldownUntil - performance.now();
-    if (wait > 0) {
-      state.pending = req;
-      schedulePending(wait);
-      log('cooldown — deferred', Math.round(wait), 'ms');
-      return false;
-    }
-
-    if (brbActive()) {
-      log('skipped — BRB active');
-      emit('skipped', { reason: 'brb' });
-      return false;
-    }
-
-    return start(req);
+    // Never wait behind another window: unavailable claims are discarded.
+    Promise.resolve().then(() => navigator.locks.request(LOCK_NAME, { ifAvailable: true }, lock => {
+      if (revision !== requestRevision) return;
+      state.claiming = false;
+      state.coordinationError = false;
+      if (!lock) {
+        stop('claim-unavailable');
+        reject('busy');
+        return;
+      }
+      restoreSettings();
+      if (!state.enabled || cooldownMs() > 0 || brbActive()) {
+        stop('claim-rejected');
+        return;
+      }
+      // Keep the claim through FIFO wait and playback. Browser closure releases
+      // it automatically; stop/cancel releases it explicitly without a backlog.
+      return new Promise(resolve => {
+        releaseClaim = resolve;
+        settleClaim = null;
+        resolveReady(true);
+        renderControls();
+      });
+    })).catch(err => {
+      if (revision !== requestRevision) return;
+      console.warn('[StickerFX] Playback coordination failed.', err);
+      stop('coordination-error');
+      state.coordinationError = true;
+      renderControls();
+    });
+    renderControls();
+    return true; // Request accepted for a claim, not proof of playback.
   }
 
   /* ── trigger detection ────────────────────────────────────────────────── */
@@ -856,16 +1054,41 @@
     initPool();
     if (!initCloud()) log('particle cloud missing — assemble phase disabled');
     build();
+    document.getElementById('stickerToggleBtn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      setEnabled(!state.enabled);
+    });
+    const panel = document.getElementById('ctrl-panel');
+    if (panel) new MutationObserver(renderControls).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    renderControls();
+    window.addEventListener('storage', e => {
+      if (![ENABLED_KEY, COOLDOWN_KEY, STORAGE_KEY, null].includes(e.key)) return;
+      if (e.key === ENABLED_KEY) unsavedEnabled = null;
+      restoreSettings();
+      if ((e.key === ENABLED_KEY && e.newValue === 'false') ||
+          !state.enabled || (!state.playing && cooldownMs() > 0)) {
+        stop('settings-sync');
+      }
+      renderControls();
+    });
+    window.addEventListener('pageshow', () => { restoreSettings(); renderControls(); });
+    window.addEventListener('pagehide', () => {
+      stop('pagehide');
+      if (controlsTimer) clearTimeout(controlsTimer);
+      controlsTimer = 0;
+    });
     document.addEventListener('animation-stage', e => {
       if (e.detail.type === 'start' && state.warming) endWarm();
+      if (e.detail.type === 'cancel-all' && state.claiming) stop(e.detail.reason);
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.playing) stop('operator-escape');
+      if (e.key === 'Escape' && (state.playing || state.pending)) stop('operator-escape');
     });
 
     document.addEventListener('visibilitychange', () => {
       frame.last = 0;
+      renderControls();
     });
 
     // One invisible boot performance so the first real moment never stalls.
@@ -883,7 +1106,7 @@
   }
 
   window.StickerFX = {
-    version: '2.0.0',
+    version: '2.1.0',
     handleChat,
     play(options) {
       const opts = options || {};
@@ -894,15 +1117,24 @@
       });
     },
     stop,
+    setEnabled,
     isBusy() { return state.playing; },
     status() {
       return {
-        version: '2.0.0',
+        version: '2.1.0',
         playing: state.playing,
         warming: state.warming,
         warmed: state.warmed,
         pending: !!state.pending,
-        cooldownMs: Math.max(0, Math.round(state.cooldownUntil - performance.now())),
+        claiming: state.claiming,
+        enabled: state.enabled,
+        health: state.storageError || state.coordinationError ? 'warning' : 'healthy',
+        storageError: state.storageError,
+        coordinationError: state.coordinationError,
+        cooldownMs: Math.round(cooldownMs()),
+        rejected: { ...state.rejected },
+        seen: state.seen.size,
+        raf: !!state.raf,
         lastReason: state.lastReason,
         triggers: CONFIG.triggers.slice(),
         asset: CONFIG.asset,
@@ -920,9 +1152,7 @@
       if (Number.isFinite(partial.duration) && partial.duration >= 4500) {
         TL.duration = Math.round(partial.duration);
       }
-      if (Number.isFinite(partial.cooldown) && partial.cooldown >= 0) {
-        CONFIG.cooldown = Math.round(partial.cooldown);
-      }
+      // The operator cooldown is fixed; testing/tuning must not weaken it.
       log('configured', CONFIG);
     },
   };
