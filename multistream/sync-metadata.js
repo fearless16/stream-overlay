@@ -54,7 +54,7 @@ const DEFAULT_TAGS = ['Cricket', 'IndianCricket', 'Hindi', 'English', 'LiveScore
 function fitTitle(title, max) {
   const t = title.replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
-  const cut = t.slice(0, max - 1);
+  const cut = Array.from(t).slice(0, max - 1).join(''); // by code point: never splits an emoji
   const sp = cut.lastIndexOf(' ');
   return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-|(]+$/, '') + '…';
 }
@@ -148,6 +148,10 @@ async function main() {
   const val = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const dry = flag('--dry-run');
   const only = val('--only');
+  if (only && !adapters[only]) {
+    console.error(`[sync] Unknown --only "${only}" (use: ${Object.keys(adapters).join(' | ')})`);
+    process.exit(1);
+  }
 
   const meta = await resolveMeta({ videoId: val('--video') });
   console.log(`[sync] YouTube (${meta.source}): "${meta.title}"  [${meta.live}]  ${meta.url}`);

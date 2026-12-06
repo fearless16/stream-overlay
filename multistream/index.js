@@ -11,6 +11,7 @@ class MultiStreamManager {
     this.platforms = [];
     this.server = null;
     this.overlay = new OverlayNotifier();
+    this._startGen = 0;
     this.relayOpts = { mode: config.MODE, encoder: config.ENCODER, fps: config.FPS };
 
     this.initializePlatforms();
@@ -48,18 +49,26 @@ class MultiStreamManager {
     // Switch the overlay to its platform-neutral mode BEFORE any frame reaches Twitch/Kick.
     const level = OverlayNotifier.normalize(config.SIMULCAST_CLEAN);
     this.overlay.setLevel(level);
+    // A newer start or any stop invalidates this launch, so a feed that drops during the wait below
+    // cannot leave relays running against nothing.
+    const gen = ++this._startGen;
     console.log(`[MultiStream] Overlay mode -> ${level}. Triggering FFmpeg relays from ${this.inputStreamUrl}...`);
     this.overlay.whenSent(3000).then(ok => {
+      if (gen !== this._startGen) return;
       if (!ok && level !== 'off') {
         console.warn('[MultiStream] WARNING: chat bridge unreachable, so the overlay may still show YouTube branding on Twitch/Kick. Start the chat bridge (guardian.js) first.');
       }
       // Give OBS's browser source a moment to repaint the neutral layout before the first relayed frame.
-      setTimeout(() => this.platforms.forEach(platform => platform.start()), ok ? 800 : 0);
+      setTimeout(() => {
+        if (gen !== this._startGen) return;
+        this.platforms.forEach(platform => platform.start());
+      }, ok ? 800 : 0);
     });
   }
 
   stopPlatforms() {
     console.log('[MultiStream] Stopping all FFmpeg streams...');
+    this._startGen++; // cancel a start that is still waiting on the overlay
     this.platforms.forEach(platform => {
       platform.stop();
     });
@@ -106,12 +115,14 @@ class MultiStreamManager {
     this.server.start();
   }
 
-  stopAll() {
+  /** Stops the relays and tells the overlay to go back to normal before the sockets close. */
+  async stopAll() {
     this.stopPlatforms();
-    this.overlay.whenSent(1000).then(() => this.overlay.close());
     if (this.server) {
       this.server.stop();
     }
+    await this.overlay.whenSent(1000);
+    this.overlay.close();
   }
 }
 
@@ -128,9 +139,10 @@ if (require.main === module) {
   const manager = new MultiStreamManager();
   manager.startAll();
 
+  // Exiting at once would drop the "overlay off" message, leaving YouTube viewers on the clean layout.
   process.on('SIGINT', () => {
-    manager.stopAll();
-    process.exit(0);
+    setTimeout(() => process.exit(0), 3000).unref();
+    manager.stopAll().catch(() => {}).finally(() => process.exit(0));
   });
 }
 

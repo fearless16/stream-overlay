@@ -5,6 +5,7 @@ const MAX_RECONNECT_DELAY_MS = 60000;
 const BASE_RECONNECT_DELAY_MS = 5000;
 const PROBE_TIMEOUT_MS = 12000;
 const STATUS_LOG_EVERY_MS = 60000;
+const HEALTHY_AFTER_MS = 30000;
 
 function parseFps(rate) {
   const [n, d] = String(rate || '').split('/').map(Number);
@@ -71,6 +72,8 @@ class Platform {
     this.lastInfo = null;
     this.relayMode = null; // 'copy' | 'transcode' once started
     this._starting = false;
+    this._gen = 0; // bumped by start() and stop(); a probe that finishes under an old value is dropped
+    this._spawnedAt = 0;
     this._reconnectAttempts = 0;
     this._reconnectTimer = null;
     this._lastStatusLog = 0;
@@ -110,17 +113,23 @@ class Platform {
     ];
   }
 
+  // H.264 encoder flags with a fixed keyframe interval of `gop` frames.
+  _encoderArgs(gop) {
+    if (this.encoder === 'libx264') {
+      return ['-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high',
+        '-x264-params', `nal-hrd=cbr:keyint=${gop}:min-keyint=${gop}:scenecut=0`];
+    }
+    // NOTE: -usage lowlatency / ultralowlatency silently ignore -g on AMD (one keyframe forever, which
+    // the platforms reject); lowlatency_high_quality honours it. Verified: keyframes land exactly every 2 s.
+    return ['-c:v', this.encoder, '-usage', 'lowlatency_high_quality', '-quality', 'quality',
+      '-rc', 'cbr', '-profile:v', 'high', '-bf', '0', '-g', gop];
+  }
+
   // Re-encode to what Twitch/Kick ingest accepts: H.264 High, <=1080p, CBR, 2 s keyframes, AAC.
   _transcodeArgs() {
     const b = `${this.maxBitrateK}k`;
     const gop = String(Math.round(this.fps * 2));
-    const video = this.encoder === 'libx264'
-      ? ['-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high',
-         '-x264-params', `nal-hrd=cbr:keyint=${gop}:min-keyint=${gop}:scenecut=0`]
-      // NOTE: -usage lowlatency silently ignores -g on AMD (one keyframe forever, which Twitch/Kick reject);
-      // lowlatency_high_quality honours it. Verified: keyframes land exactly every 2 s.
-      : ['-c:v', this.encoder, '-usage', 'lowlatency_high_quality', '-quality', 'quality',
-         '-rc', 'cbr', '-profile:v', 'high', '-bf', '0', '-g', gop];
+    const video = this._encoderArgs(gop);
     return [
       '-hide_banner', '-fflags', '+genpts',
       '-hwaccel', 'auto',
@@ -172,8 +181,11 @@ class Platform {
 
     this.isIntentionalStop = false;
     this._starting = true;
+    const gen = ++this._gen;
 
     const go = (info) => {
+      // stop() or a newer start() ran while we were probing: this launch is stale.
+      if (gen !== this._gen) return;
       this._starting = false;
       if (this.isIntentionalStop) return;
       this.lastInfo = info;
@@ -201,21 +213,27 @@ class Platform {
     console.log(`[${this.name}] Starting ${this.relayMode} relay to ${this.url}...`);
 
     this.lastStats = null;
-    this.process = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    this._spawnedAt = Date.now();
+    const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    this.process = proc;
+    // Handlers only act for the process that is still current: an old ffmpeg that dies after a
+    // stop()/start() must not clear the new one's handle or trigger a second, duplicate relay.
+    const current = () => this.process === proc;
 
-    this.process.on('error', (err) => {
+    proc.on('error', (err) => {
       console.error(`[${this.name}] Failed to start FFmpeg process:`, err.message);
+      if (!current()) return;
       this.process = null;
       this._scheduleReconnect();
     });
 
     // Surface genuine warnings/errors and keep the latest progress line for status reporting.
-    this.process.stderr.on('data', (data) => {
+    proc.stderr.on('data', (data) => {
       for (const line of data.toString().split(/[\r\n]+/)) {
         const msg = line.trim();
         if (!msg) continue;
         if (msg.startsWith('frame=') || /^size=\s*\d+/i.test(msg)) {
-          this._recordStats(msg);
+          if (current()) this._recordStats(msg);
           continue;
         }
         if (/error|failed|invalid|no such|refused|connection timed|fatal|denied|unauthorized/i.test(msg)) {
@@ -224,8 +242,9 @@ class Platform {
       }
     });
 
-    this.process.on('close', (code, signal) => {
+    proc.on('close', (code, signal) => {
       console.log(`[${this.name}] Stream process stopped (code: ${code})`);
+      if (!current()) return;
       this.process = null;
 
       if (!this.isIntentionalStop) {
@@ -244,8 +263,9 @@ class Platform {
       speed: Number(pick(/speed=\s*([\d.]+)x/)) || 0,
       at: Date.now(),
     };
-    // A healthy relay holds its backoff counter at zero once it has been sending for a while.
-    if (this.lastStats.bitrateK > 0) this._reconnectAttempts = 0;
+    // A healthy relay resets its backoff counter, but only after it has been sending for a while:
+    // a relay that connects, sends a burst and is dropped again must keep backing off.
+    if (this.lastStats.bitrateK > 0 && Date.now() - this._spawnedAt > HEALTHY_AFTER_MS) this._reconnectAttempts = 0;
     const now = Date.now();
     if (now - this._lastStatusLog >= STATUS_LOG_EVERY_MS) {
       this._lastStatusLog = now;
@@ -269,6 +289,7 @@ class Platform {
   _scheduleReconnect() {
     if (this.isIntentionalStop) return;
 
+    if (this._reconnectTimer) clearTimeout(this._reconnectTimer); // never leave two timers racing
     this._reconnectAttempts++;
     // Exponential backoff capped at MAX_RECONNECT_DELAY_MS
     const delay = Math.min(
@@ -286,6 +307,7 @@ class Platform {
   stop() {
     this.isIntentionalStop = true;
     this._starting = false;
+    this._gen++; // invalidates a probe that is still running
     this._reconnectAttempts = 0;
 
     // Cancel any pending reconnect

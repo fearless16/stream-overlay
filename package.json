@@ -26,7 +26,7 @@
     "multistream:auth:twitch": "node multistream/auth.js twitch",
     "multistream:auth:kick": "node multistream/auth.js kick",
     "multistream:clean": "node multistream/overlay-notify.js",
-    "test:multistream": "node --test --test-force-exit tests/multistream-sync.cjs tests/simulcast-clean.cjs"
+    "test:multistream": "node --test --test-force-exit tests/multistream-sync.cjs tests/multistream-relay.cjs tests/simulcast-clean.cjs"
   },
   "dependencies": {
     "cheerio": "^1.2.0",
