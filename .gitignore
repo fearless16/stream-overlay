@@ -12,3 +12,7 @@ data/
 /_cb-*.html
 /_crex-*.html
 /money-fx-review*/
+
+# OAuth tokens for Twitch/Kick metadata sync
+multistream/.tokens.json
+multistream/out/

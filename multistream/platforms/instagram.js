@@ -1,8 +1,8 @@
 const Platform = require('../Platform');
 
 class InstagramPlatform extends Platform {
-  constructor(config, inputStreamUrl) {
-    super('Instagram', config, inputStreamUrl);
+  constructor(config, inputStreamUrl, opts) {
+    super('Instagram', config, inputStreamUrl, opts);
   }
 
   getFfmpegArgs() {

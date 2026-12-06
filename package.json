@@ -7,6 +7,7 @@
     "test:portrait": "node --test tests/portrait.cjs tests/portrait-browser.cjs tests/dual-live.cjs",
     "portrait": "node dual-format/ops.cjs",
     "dual-live": "node dual-format/control.cjs",
+    "test:sticker-controls": "node tests/sticker-controls.cjs && node tests/sticker-races.cjs",
     "test:animations": "node tests/animations.cjs",
     "test:money-scene": "node tests/money-scene.cjs",
     "test:money-performance": "node tests/money-performance.cjs",
@@ -20,7 +21,12 @@
     "local-test": "powershell -ExecutionPolicy Bypass -NoProfile -File local-test.ps1",
     "obs-connect": "node obs-connect.js",
     "monitor": "node cyber-monitor.js",
-    "multistream": "node multistream/index.js"
+    "multistream": "node multistream/index.js",
+    "multistream:sync": "node multistream/sync-metadata.js",
+    "multistream:auth:twitch": "node multistream/auth.js twitch",
+    "multistream:auth:kick": "node multistream/auth.js kick",
+    "multistream:clean": "node multistream/overlay-notify.js",
+    "test:multistream": "node --test --test-force-exit tests/multistream-sync.cjs tests/simulcast-clean.cjs"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

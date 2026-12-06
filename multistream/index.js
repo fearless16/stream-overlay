@@ -3,27 +3,30 @@ const TwitchPlatform = require('./platforms/twitch');
 const KickPlatform = require('./platforms/kick');
 const InstagramPlatform = require('./platforms/instagram');
 const MultistreamServer = require('./server');
+const OverlayNotifier = require('./overlay-notify');
 
 class MultiStreamManager {
   constructor() {
     this.inputStreamUrl = config.INPUT_STREAM_URL;
     this.platforms = [];
     this.server = null;
+    this.overlay = new OverlayNotifier();
+    this.relayOpts = { mode: config.MODE, encoder: config.ENCODER, fps: config.FPS };
 
     this.initializePlatforms();
   }
 
   initializePlatforms() {
     if (config.PLATFORMS.TWITCH.enabled) {
-      this.platforms.push(new TwitchPlatform(config.PLATFORMS.TWITCH, this.inputStreamUrl));
+      this.platforms.push(new TwitchPlatform(config.PLATFORMS.TWITCH, this.inputStreamUrl, this.relayOpts));
     }
 
     if (config.PLATFORMS.KICK.enabled) {
-      this.platforms.push(new KickPlatform(config.PLATFORMS.KICK, this.inputStreamUrl));
+      this.platforms.push(new KickPlatform(config.PLATFORMS.KICK, this.inputStreamUrl, this.relayOpts));
     }
 
     if (config.PLATFORMS.INSTAGRAM.enabled) {
-      this.platforms.push(new InstagramPlatform(config.PLATFORMS.INSTAGRAM, this.inputStreamUrl));
+      this.platforms.push(new InstagramPlatform(config.PLATFORMS.INSTAGRAM, this.inputStreamUrl, this.relayOpts));
     }
 
     console.log(`[MultiStream] Configured ${this.platforms.length} platforms for streaming.`);
@@ -36,15 +39,22 @@ class MultiStreamManager {
     }
 
     // Guard: don't double-start if OBS reconnects while streams are already active
-    const alreadyRunning = this.platforms.some(p => p.process !== null);
+    const alreadyRunning = this.platforms.some(p => p.active);
     if (alreadyRunning) {
       console.warn('[MultiStream] Platforms already running — ignoring duplicate OBS publish event.');
       return;
     }
 
-    console.log(`[MultiStream] Triggering FFmpeg relays from ${this.inputStreamUrl}...`);
-    this.platforms.forEach(platform => {
-      platform.start();
+    // Switch the overlay to its platform-neutral mode BEFORE any frame reaches Twitch/Kick.
+    const level = OverlayNotifier.normalize(config.SIMULCAST_CLEAN);
+    this.overlay.setLevel(level);
+    console.log(`[MultiStream] Overlay mode -> ${level}. Triggering FFmpeg relays from ${this.inputStreamUrl}...`);
+    this.overlay.whenSent(3000).then(ok => {
+      if (!ok && level !== 'off') {
+        console.warn('[MultiStream] WARNING: chat bridge unreachable, so the overlay may still show YouTube branding on Twitch/Kick. Start the chat bridge (guardian.js) first.');
+      }
+      // Give OBS's browser source a moment to repaint the neutral layout before the first relayed frame.
+      setTimeout(() => this.platforms.forEach(platform => platform.start()), ok ? 800 : 0);
     });
   }
 
@@ -53,6 +63,8 @@ class MultiStreamManager {
     this.platforms.forEach(platform => {
       platform.stop();
     });
+    // Restore the normal YouTube branding once nothing is being relayed.
+    this.overlay.setLevel('off');
   }
 
   startAll() {
@@ -96,6 +108,7 @@ class MultiStreamManager {
 
   stopAll() {
     this.stopPlatforms();
+    this.overlay.whenSent(1000).then(() => this.overlay.close());
     if (this.server) {
       this.server.stop();
     }
