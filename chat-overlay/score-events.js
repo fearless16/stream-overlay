@@ -5,20 +5,22 @@
 function _detectWicketType(lastWicket) {
   if (!lastWicket) return null;
   const s = _normalizeLW(lastWicket);
-  // Cricbuzz writes "Batter c Fielder Name b Bowler" — the fielder can be
-  // multiple words (e.g. "c Finn Allen b") or a short form ("c R Sharma b"),
-  // so allow 1..3 words, each 1+ letters.
+  // Cricbuzz writes "Batter c Fielder Name b Bowler". The c / st / b markers
+  // are lowercase and always follow the batter's name. Matching them
+  // case-insensitively, or at the start, read a batter's own initial as a
+  // mode: "B Kumar 12 (9)" became bowled, "C Green b Starc" became caught.
+  // The fielder between c and b can be anything: "c Finn Allen b",
+  // "c R Sharma b", "c & b", "c †Pant b", "c (sub) Patel b".
   const multiWordName = '[A-Za-zÀ-Ý][A-Za-zÀ-Ý\'.-]*(?:\\s+[A-Za-zÀ-Ý][A-Za-zÀ-Ý\'.-]*){0,2}';
   if (/\brun\s*out\b/i.test(s)) return 'runout';
   if (/\blbw\b/i.test(s)) return 'lbw';
-  if (new RegExp(`\\bc\\s+${multiWordName}\\s+b\\b`, 'i').test(s)) return 'caught';
-  if (new RegExp(`\\bst\\s+${multiWordName}\\s+b\\b`, 'i').test(s)) return 'caught';
+  if (/\s(?:c|st)\s+\S.*?\s+b\s/.test(s)) return 'caught';
   // Crex appends a bare mode keyword ("Jamie Smith caught 0 (3)") when the
   // dismissal text is available.
   if (/\b(?:caught|stumped)\b/i.test(s)) return 'caught';
   if (/\bhit\s+wicket\b/i.test(s)) return 'bold';
   // "Batter b Bowler 5(3)" — bowled with no fielder to name.
-  if (new RegExp(`\\bb\\s+${multiWordName}\\b`, 'i').test(s)) return 'bold';
+  if (new RegExp(`\\sb\\s+${multiWordName}`).test(s)) return 'bold';
   if (/\bbowled\b/i.test(s)) return 'bold';
   return null;
 }
@@ -30,10 +32,9 @@ function _normalizeLW(s) {
   return String(s || '').replace(/\s+-\s+\d{1,4}\/\d{1,2}\s*$/, '').trim();
 }
 
-function _detectDuck(curr) {
-  const lw = curr.lastWicket;
-  if (!lw) return false;
-  const s = _normalizeLW(lw);
+function _detectDuck(lastWicket) {
+  if (!lastWicket) return false;
+  const s = _normalizeLW(lastWicket);
   if (/\b(?:golden\s+)?duck\b/i.test(s)) return true;
   // A duck = the batter's own runs are 0, written as a trailing "0", "0 (2)"
   // or "0(2)". "10 (5)" is NOT a duck — the space-before-0 guard keeps a
@@ -51,7 +52,7 @@ function _countWickets(score) {
 }
 
 function _detectEvents(prev, curr) {
-  const events = { boundary: null, wicket: false, wicketType: null, duck: false };
+  const events = { boundary: null, wicket: false };
   if (!prev) return events;
   const prevOver = prev.currentOver || [];
   const currOver = curr.currentOver || [];
@@ -103,16 +104,65 @@ function _detectEvents(prev, curr) {
     const currNames = curr.batsmen.map(b => b.name).sort().join('|');
     if (prevNames !== currNames && prev.batsmen.length > 0 && curr.batsmen.length > 0) events.wicket = true;
   }
-  if (events.wicket) {
-    // Only the CURRENT payload's how-out text may type this wicket. Falling
-    // back to prev.lastWicket would type a fresh dismissal with the PREVIOUS
-    // wicket's mode (how-out text lags the W-ball by 1-2 polls by design) and
-    // fire the wrong animation before the real text arrives.
-    const lw = curr.lastWicket != null ? curr.lastWicket : null;
-    events.wicketType = _detectWicketType(lw);
-    events.duck = _detectDuck(curr);
-  }
+  // The dismissal type is not read here: the how-out text can still be the
+  // previous wicket's, which only _freshHowOut can tell apart.
   return events;
+}
+
+// The how-out text of the newest wicket the overlay already accounted for.
+// The feed keeps showing the PREVIOUS dismissal's text for a poll or two
+// after a new W lands, so a new wicket may only be typed from text that
+// differs from this one. Typing it from the stale text replayed the old
+// mode, e.g. a previous duck played DUCK! again for the next wicket.
+let _lwSpent = null;
+
+// Cricbuzz ends the text with the score at the fall ("... - 56/3"). The
+// trailing wicket count says which wicket the text is about.
+function _lwWicketNo(lastWicket) {
+  const m = String(lastWicket || '').match(/\s-\s+\d{1,4}\/(\d{1,2})\s*$/);
+  return m ? Number(m[1]) : null;
+}
+
+function _batWickets(score) {
+  const p = _parseScore(score?.teams?.[0]?.score);
+  return p.hasWickets ? p.wickets : null;
+}
+
+// Returns the how-out text when it can be about the wicket that just fell,
+// or null while it is still an older dismissal's text.
+function _freshHowOut(merged) {
+  const lw = merged.lastWicket || '';
+  if (!lw || lw === _lwSpent) return null;
+  const n = _lwWicketNo(lw);
+  const wk = _batWickets(merged);
+  if (n != null && wk != null && n < wk) return null;
+  return lw;
+}
+
+// Plays one dismissal: its type (or a neutral WICKET! when the text never
+// said how), then DUCK! when the batter made 0. A duck is an extra beat
+// after the dismissal, never a replacement for it.
+function _playWicket(card, lw) {
+  if (lw) _lwSpent = lw;
+  _triggerCricketAnim(card, (lw && _detectWicketType(lw)) || 'wicket');
+  if (lw && _detectDuck(lw)) _triggerCricketAnim(card, 'duck');
+}
+
+// Celebrations from the same update as a wicket still waiting on its text
+// (a bowler's haul, a fifty on a run-out ball, a later boundary) play after
+// that wicket, in the order the ball produced them.
+function _afterWicket(fn) {
+  if (_pendingWicket) _pendingWicket.after.push(fn);
+  else fn();
+}
+
+function _resolvePendingWicket(card, lw) {
+  const p = _pendingWicket;
+  if (!p) return;
+  clearTimeout(p.timer);
+  _pendingWicket = null;
+  _playWicket(card, lw);
+  p.after.forEach(fn => fn());
 }
 
 // One wicket = one animation. Cricbuzz reports a single wicket across up to
@@ -205,67 +255,74 @@ function _teamAbbrOf(score) {
   return ((score?.teams?.[0]?.abbr) || (score?.teams?.[0]?.name) || '').trim();
 }
 
-// Check the dismissal type before animating a wicket. When the how-out text
-// is already known (or a duck is detectable) fire the typed burst right away.
-// When it is unknown, defer: hold the animation in _pendingWicket until the
-// late lastWicket text lands (typed upgrade) or the grace window expires
-// (neutral "WICKET!"). Returns true whenever the update was wicket-handled,
-// so the caller skips the generic sc-update border flash.
+// Check the dismissal type before animating a wicket. When fresh how-out
+// text already names the mode, play it right away. Otherwise hold the wicket
+// in _pendingWicket until text about THIS wicket lands (typed upgrade) or the
+// grace window expires (neutral "WICKET!", plus DUCK! when the text said 0).
+// Returns true whenever the update was wicket-handled, so the caller skips
+// the generic sc-update border flash.
 function _handleWicketAnim(card, merged, prev, events) {
   const team = _teamAbbrOf(merged);
   const total = _countWickets(merged);
+  // The first snapshot's text is about a wicket that fell before the overlay
+  // opened, so it can never type a live one.
+  if (!prev) _lwSpent = merged.lastWicket || null;
   const pending = _pendingWicket;
 
   if (pending && pending.team === team && pending.count === total) {
-    // Same wicket, still waiting on its how-out text. Only the CURRENT
-    // payload's lastWicket may type it — a fallback to prev.lastWicket would
-    // be the PREVIOUS wicket's text and fire the wrong mode.
-    const lw = merged.lastWicket != null ? merged.lastWicket : null;
-    const wtype = _detectWicketType(lw);
-    const duck = _detectDuck(merged);
-    if (wtype || duck) {
-      clearTimeout(pending.timer);
-      _pendingWicket = null;
-      _triggerCricketAnim(card, duck ? 'duck' : wtype);
+    // Same wicket, still waiting on its how-out text. The text still on the
+    // feed may be the previous dismissal's; only fresh text may type it.
+    const lw = _freshHowOut(merged);
+    if (lw) {
+      pending.lw = lw;
+      if (_detectWicketType(lw)) _resolvePendingWicket(card, lw);
     }
     // Pending wicket owns the flash whether it fired or is still waiting —
     // suppress the generic border flash for every poll until it resolves.
     return true;
   }
   if (pending) {
-    clearTimeout(pending.timer);
-    if (pending.team === team && total > pending.count) {
-      // A second wicket landed before the first one's text resolved (e.g. a
-      // Test collapse). The pending one can't wait any longer — resolve it as
-      // neutral so a real dismissal is never silently dropped.
-      _triggerCricketAnim(card, 'wicket');
-    } else if (pending.team !== team) {
-      // The pending wicket's side is gone (all out / new innings). That
-      // dismissal DID happen — show it as neutral instead of dropping it.
-      _triggerCricketAnim(card, 'wicket');
+    if (pending.team !== team || total > pending.count) {
+      // A second wicket landed before the first one's text resolved (a Test
+      // collapse), or the pending wicket's side is gone (all out / new
+      // innings). That dismissal DID happen, so play it with what it has.
+      _resolvePendingWicket(card, pending.lw);
+    } else {
+      // The count fell back: the wicket was a feed correction. Drop it, but
+      // keep what was waiting behind it.
+      clearTimeout(pending.timer);
+      _pendingWicket = null;
+      pending.after.forEach(fn => fn());
     }
-    _pendingWicket = null;
   }
 
-  if (!events.wicket) return false;
-  if (!_shouldFireWicketAnim(merged, prev)) return false;
+  if (!events.wicket || !_shouldFireWicketAnim(merged, prev)) {
+    _spendHowOut(merged);
+    return false;
+  }
 
-  const type = events.duck ? 'duck' : events.wicketType;
-  if (type) {
-    _triggerCricketAnim(card, type);
+  const lw = _freshHowOut(merged);
+  if (lw && _detectWicketType(lw)) {
+    _playWicket(card, lw);
     return true;
   }
-  _pendingWicket = {
-    team,
-    count: total,
-    timer: setTimeout(() => {
-      if (_pendingWicket) {
-        _pendingWicket = null;
-        _triggerCricketAnim(card, 'wicket');
-      }
-    }, WICKET_TYPE_GRACE_MS),
-  };
+  const p = { team, count: total, lw, after: [], timer: 0 };
+  p.timer = setTimeout(() => { if (_pendingWicket === p) _resolvePendingWicket(card, p.lw); }, WICKET_TYPE_GRACE_MS);
+  _pendingWicket = p;
   return true;
+}
+
+// Text that changed with no new wicket to type belongs to a wicket already
+// shown (late text after a neutral WICKET!, or an echo poll), so it must not
+// type the next one. Cricbuzz text that is AHEAD of the score (its fall count
+// above the current one) is about the wicket about to land; keep it fresh.
+function _spendHowOut(merged) {
+  const lw = merged.lastWicket || '';
+  if (!lw || lw === _lwSpent) return;
+  const n = _lwWicketNo(lw);
+  const wk = _batWickets(merged);
+  if (n != null && wk != null && n > wk) return;
+  _lwSpent = lw;
 }
 
 // One boundary = one animation. The same 4/6 ball can re-arrive across several

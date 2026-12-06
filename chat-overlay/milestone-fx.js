@@ -219,13 +219,16 @@ function _triggerMilestoneAnim(card, type, name, fromStage = false) {
   }, 4000);
 }
 
-// Returns the biggest milestone crossed this update, or null. A batter or
-// bowler seen for the first time only sets a baseline, and the caller ignores
-// the result of the first snapshot, so a half-watched match does not
-// celebrate milestones that fell before the overlay opened.
+// Returns every milestone crossed this update, in play order: each batter's
+// biggest new one, then the bowler's haul. Several can land in one update
+// (a run-out on the ball that brings up a fifty, or a poll that caught two
+// balls), and none may be dropped. A batter or bowler seen for the first time
+// only sets a baseline, and the caller ignores the result of the first
+// snapshot, so a half-watched match does not celebrate milestones that fell
+// before the overlay opened.
 function _detectMilestones(merged) {
-  if (!merged || !Array.isArray(merged.batsmen)) return null;
-  let out = null;
+  const out = [];
+  if (!merged || !Array.isArray(merged.batsmen)) return out;
   (merged.batsmen || []).forEach(b => {
     if (!b || !b.name) return;
     const runs = parseInt(b.runs, 10);
@@ -243,7 +246,7 @@ function _detectMilestones(merged) {
     if (crossed.length) {
       const m = crossed[crossed.length - 1];
       set.add(m);
-      out = { type: m, name: b.name };
+      out.push({ type: m, name: b.name });
     }
   });
   const bw = merged.bowler;
@@ -263,7 +266,7 @@ function _detectMilestones(merged) {
       if (hauls.length) {
         const h = hauls[hauls.length - 1];
         seen.fired.add(h);
-        out = { type: 'haul' + h, name: bw.name };
+        out.push({ type: 'haul' + h, name: bw.name });
       }
       seen.lastWk = Math.max(seen.lastWk, wkNum);
     }

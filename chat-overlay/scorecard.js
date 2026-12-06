@@ -377,7 +377,8 @@ function updateScore(data, source) {
   // not block a boundary — the pending wicket owns only the sc-update flash,
   // not the whole screen. A running cricket animation does block it.
   if (events.boundary && (window.AnimationStage || !_cricketAnimTimer) && _shouldFireBoundaryAnim(events.boundary, merged.currentOver, merged.lastBallSeq)) {
-    _triggerCricketAnim(DOM.scorecard, events.boundary === '6' ? '6' : '4');
+    const kind = events.boundary === '6' ? '6' : '4';
+    _afterWicket(() => _triggerCricketAnim(DOM.scorecard, kind));
     animHandled = true;
   }
   if (animHandled) {
@@ -393,17 +394,16 @@ function updateScore(data, source) {
 
   // Milestone celebrations — batter every 50 (50/100/150/200/250), bowler
   // 3/4/5-wicket haul. Fires on LIVE score deltas only (never the first
-  // snapshot) and runs on its own layer. A classic celebration already on
-  // screen holds the milestone (played the moment it ends) so the two never
-  // overlap.
+  // snapshot) and runs on its own layer, after the ball's own celebration:
+  // a six that brings up a fifty plays 6 then 50, and a wicket that completes
+  // a 3-for plays the dismissal (and DUCK!) then the haul, even when the
+  // wicket is still waiting on its how-out text.
   // The first snapshot still runs detection so it records each batter's and
   // bowler's starting figures; only a later update may celebrate.
-  const ms = _detectMilestones(merged);
-  if (prev) {
-    if (ms) {
-      _triggerMilestoneAnim(DOM.scorecard, ms.type, ms.name);
-      DOM.scorecard.classList.remove('sc-update');
-    }
+  const milestones = _detectMilestones(merged);
+  if (prev && milestones.length) {
+    milestones.forEach(ms => _afterWicket(() => _triggerMilestoneAnim(DOM.scorecard, ms.type, ms.name)));
+    DOM.scorecard.classList.remove('sc-update');
   }
 
   setTimeout(() => {

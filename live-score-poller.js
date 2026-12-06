@@ -1320,7 +1320,13 @@ function buildFromCrex(api, url, title = '') {
     // overlay can pick the right wicket animation (CAUGHT!/LBW!/RUN OUT!/…).
     // Unknown mode → the overlay shows a neutral WICKET! burst.
     const mode = detectCrexDismissalMode(api.commentaryTexts, api.ballFeeds);
-    result.lastWicket = `${api.lwname1}${mode ? ' ' + mode : ''} ${api.lwrun1 || 0}${api.lwball1 ? ' (' + String(api.lwball1).replace(/[()]/g, '') + ')' : ''}`;
+    // Runs only when Crex sent them. A missing lwrun1 used to be written as
+    // "0", which the overlay reads as a duck. get() returns a JSON null as the
+    // string "null", so that counts as missing too.
+    const present = v => v != null && !/^(?:null|undefined)?$/i.test(String(v).trim());
+    const balls = present(api.lwball1) ? ' (' + String(api.lwball1).replace(/[()]/g, '').trim() + ')' : '';
+    const runs = present(api.lwrun1) ? ` ${String(api.lwrun1).trim()}${balls}` : '';
+    result.lastWicket = `${api.lwname1}${mode ? ' ' + mode : ''}${runs}`;
   }
   if (leadTrail) result.leadTrail = leadTrail;
   if (currentOver.length > 0) result.currentOver = currentOver;
