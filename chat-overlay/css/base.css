@@ -1,0 +1,42 @@
+/* Chat overlay: Web fonts, reset, theme variables and page base.
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@900&family=Montserrat:ital,wght@0,900;1,900&display=swap');
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --neon-blue: #00d4ff;
+  --neon-red: #ff2d55;
+  --gold: #FFD700;
+  --green: #00E676;
+  --purple: #CE93D8;
+  --text: #f0f0f5;
+  --text2: #a0a0b0;
+  --muted: #555;
+  --bg-dark: #06040e;
+  --panel-bg: rgba(8, 6, 16, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.03);
+  --shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
+  --shadow-md: 0 8px 32px rgba(0,0,0,0.4);
+  --shadow-glow-red: 0 0 20px rgba(255,45,85,0.15);
+  --shadow-glow-blue: 0 0 20px rgba(0,212,255,0.15);
+}
+
+body {
+  background: transparent;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  width: 1920px; height: 1080px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* Camera passthrough — center area stays transparent for video feed */
+
+
+

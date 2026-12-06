@@ -1,0 +1,64 @@
+/* Chat overlay: Brand bar.
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+/* ════════════════════════════════════════
+   BRAND BAR
+   ════════════════════════════════════════ */
+#brand-bar {
+  position: fixed; top: 16px; left: 24px; z-index: 30;
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(8, 6, 16, 0.85);
+  backdrop-
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 14px;
+  padding: 10px 18px 10px 12px;
+  pointer-events: none;
+}
+#brand-logo {
+  width: 36px; height: 36px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--neon-red), #aa0022);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 900; color: #fff;
+  box-shadow: 0 0 12px rgba(255,45,85,0.2);
+  flex-shrink: 0;
+}
+#brand-info { display: flex; flex-direction: column; gap: 1px; }
+#brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+#brand-live { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--neon-red); letter-spacing: 2px; text-transform: uppercase; }
+#brand-live .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--neon-red); box-shadow: 0 0 8px var(--neon-red); animation: livePulse 1.5s ease-in-out infinite; }
+#brand-health {
+  display: flex; align-items: center; gap: 6px;
+  margin-left: 8px; padding-left: 12px;
+  border-left: 1px solid rgba(255,255,255,0.06);
+}
+#brand-health .health-indicator {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  transition: all 0.3s;
+}
+#brand-health .health-indicator.warning { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+#brand-health .health-indicator.error { background: var(--neon-red); box-shadow: 0 0 8px var(--neon-red); animation: livePulse 1s infinite; }
+#brand-health .health-text { font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+#brand-viewers {
+  display: flex; align-items: center; gap: 6px;
+  margin-left: 10px; padding-left: 14px;
+  border-left: 1px solid rgba(255,255,255,0.06);
+}
+#brand-viewers .viewer-count {
+  font-size: 21px; font-weight: 900;
+  color: var(--neon-blue);
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  letter-spacing: -0.5px;
+  text-shadow: 0 0 14px rgba(0,212,255,0.25);
+  transition: all 0.25s ease;
+}
+#brand-viewers .viewer-count.updating {
+  text-shadow: 0 0 24px rgba(0,212,255,0.55);
+}
+#brand-viewers .viewer-label {
+  font-size: 11px; font-weight: 800; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1.5px;
+}
+

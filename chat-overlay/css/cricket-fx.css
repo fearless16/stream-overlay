@@ -1,0 +1,171 @@
+/* Chat overlay: Cricket celebrations (FOUR, SIX, wickets).
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+/* ════════════════════════════════════════
+   CRICKET ANIMATIONS — 4s celebrations
+   ════════════════════════════════════════ */
+#scorecard .sc-anim-layer { perspective: 1200px; 
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 999;
+  border-radius: 18px;
+  opacity: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 32px;
+  will-change: opacity;
+}
+#scorecard .sc-anim-layer.active { opacity: 1; }
+#sc-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#scorecard .sc-anim-item {
+  display: none;
+  font-weight: 900;
+  font-family: 'Orbitron', 'Montserrat', 'Arial Black', sans-serif; text-transform: uppercase;
+  line-height: 1;
+  max-width: 100%; max-height: 100%;
+  box-sizing: border-box;
+  will-change: transform, opacity;
+}
+
+/* ===== FOUR ===== */
+#scorecard.sc-cricket-4 .sc-anim-4 {
+  display: block; font-size: 140px; letter-spacing: 5px;
+  background: linear-gradient(to bottom, #ffffff 0%, #ff80ab 30%, #ff1744 50%, #d50000 51%, #ff5252 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 
+    0px 1px 0px #8e0000, 0px 2px 0px #730000, 0px 3px 0px #590000, 
+    0px 4px 0px #400000, 0px 5px 0px #260000, 
+    0px 10px 20px rgba(255, 23, 68, 0.8), 0px 20px 40px rgba(0,0,0,0.9);
+  animation: a4 4s cubic-bezier(0.16,1,0.3,1) forwards;
+}
+@keyframes a4 {
+  0% { opacity: 0; transform: translateY(60px) scale(0.3) rotateX(60deg) rotateY(-30deg); }
+  10% { opacity: 1; transform: translateY(-10px) scale(1.1) rotateX(-15deg) rotateY(15deg); }
+  20% { transform: translateY(0) scale(0.95) rotateX(5deg) rotateY(-5deg); }
+  30% { transform: translateY(0) scale(1) rotateX(0deg) rotateY(0deg); }
+  75% { opacity: 1; transform: translateY(0) scale(1) rotateX(0deg) rotateY(0deg); }
+  100% { opacity: 0; transform: translateY(-40px) scale(0.6) rotateX(-40deg) rotateY(30deg); }
+}
+/* ===== SIX ===== */
+#scorecard.sc-cricket-6 .sc-anim-6 {
+  display: block; font-size: 160px; letter-spacing: 8px;
+  background: linear-gradient(to bottom, #ffffff 0%, #b9f6ca 30%, #00e676 50%, #00c853 51%, #69f0ae 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 
+    0px 1px 0px #006b2b, 0px 2px 0px #005422, 0px 3px 0px #003e19, 
+    0px 4px 0px #002810, 0px 5px 0px #001207, 
+    0px 10px 20px rgba(0, 230, 118, 0.8), 0px 20px 40px rgba(0,0,0,0.9);
+  animation: a6 4s cubic-bezier(0.16,1,0.3,1) forwards;
+}
+@keyframes a6 {
+  0% { opacity: 0; transform: scale(2.5) rotateX(-80deg) rotateZ(-15deg); }
+  10% { opacity: 1; transform: scale(0.9) rotateX(20deg) rotateZ(3deg); }
+  18% { transform: scale(1.04) rotateX(-10deg) rotateZ(-2deg); }
+  25% { transform: scale(1) rotateX(0deg) rotateZ(0deg); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.08) rotateX(45deg) rotateZ(5deg); }
+}
+/* ===== BOWLED ===== */
+#scorecard.sc-cricket-bold .sc-anim-bold {
+  display: block; font-size: 92px; letter-spacing: 4px;
+  background: linear-gradient(180deg, #ff2d55 0%, #cc0022 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0px 1px 0px #821414, 0px 2px 0px #701111, 0px 3px 0px #5f0e0e, 0px 4px 0px #4d0b0b, 0px 5px 0px #3c0909, 0px 6px 0px #2a0606, 0px 10px 20px rgba(183,28,28,0.7), 0px 20px 40px rgba(0,0,0,0.9);
+  transform-origin: center center;
+  animation: ab 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes ab {
+  0% { opacity: 0; transform: translateY(-80px) skewY(10deg) scale(0.3);  }
+  12% { opacity: 1; transform: translateY(3px) skewY(-3deg) scale(1.06);  }
+  18% { transform: translateY(-1px) skewY(1deg) scale(1.02);  }
+  24% { transform: translateY(1px) skewY(0deg) scale(1);  }
+  70% { opacity: 1;  }
+  100% { opacity: 0; transform: translateY(10px) scale(1.2, 0.9);  }
+}
+/* ===== CAUGHT ===== */
+#scorecard.sc-cricket-caught .sc-anim-caught {
+  display: block; font-size: 83px; letter-spacing: 6px;
+  background: linear-gradient(135deg, #ff4757 0%, #ff6348 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0 0 15px rgba(255,71,87,0.6), 0 0 40px rgba(255,99,72,0.3);
+  transform-origin: center center;
+  animation: ac 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes ac {
+  0% { opacity: 0; transform: translateY(-60px) scale(0.5);  }
+  16% { opacity: 1; transform: translateY(0) scale(1.15);  }
+  26% { transform: translateY(-8px) scale(1.04);  }
+  36% { transform: translateY(0) scale(0.97);  }
+  46% { transform: translateY(-2px) scale(1.01);  }
+  55% { transform: translateY(0) scale(1);  }
+  70% { opacity: 1;  }
+  100% { opacity: 0; transform: translateY(25px) scale(0.9);  }
+}
+/* ===== LBW ===== */
+#scorecard.sc-cricket-lbw .sc-anim-lbw {
+  display: block; font-size: 98px; letter-spacing: 8px;
+  background: linear-gradient(135deg, #ff6348 0%, #eab308 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0 0 20px rgba(255,99,72,0.6), 0 0 50px rgba(234,179,8,0.3);
+  animation: al 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes al {
+  0% { transform: translateX(100px) rotate(-15deg) scale(0.8); opacity: 0;  }
+  12% { opacity: 1;  }
+  22% { transform: translateX(-5px) rotate(3deg) scale(1.08);  }
+  35% { transform: translateX(1px) rotate(-1deg) scale(0.98);  }
+  50% { transform: translateX(0) rotate(0deg) scale(1);  }
+  70% { opacity: 1;  }
+  100% { opacity: 0; transform: translateX(-20px) scale(0.9);  }
+}
+/* ===== RUN OUT ===== */
+#scorecard.sc-cricket-runout .sc-anim-runout {
+  display: block; font-size: 75px; letter-spacing: 6px;
+  background: linear-gradient(135deg, #ff2d55 0%, #ff6b35 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0 0 15px rgba(255,45,85,0.7), 0 0 40px rgba(255,45,85,0.4), 0 0 70px rgba(255,107,53,0.3);
+  animation: ar 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes ar {
+  0% { transform: scale(0.2); opacity: 0; filter: brightness(2); }
+  8% { transform: scale(1.15); opacity: 1; filter: brightness(1.4); }
+  16% { transform: scale(1); filter: brightness(1); }
+  24% { transform: translate(2px,-2px); filter: brightness(1); }
+  30% { transform: translate(-2px,1px); filter: brightness(1); }
+  36% { transform: translate(0,0); filter: brightness(1); }
+  70% { opacity: 1; filter: brightness(1); }
+  100% { opacity: 0; transform: scale(1.08) translateY(10px); filter: brightness(1.5); }
+}
+/* ===== DUCK ===== */
+#scorecard.sc-cricket-duck .sc-anim-duck {
+  display: block; font-size: 83px; letter-spacing: 6px;
+  background: linear-gradient(135deg, #ffa502 0%, #ff6348 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0 0 20px rgba(255,165,2,0.6), 0 0 50px rgba(255,165,2,0.3);
+  animation: ad 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes ad {
+  0% { opacity: 0; transform: translateX(-60px) rotate(-12deg) scale(0.4);  }
+  12% { opacity: 1; transform: translateX(3px) rotate(3deg) scale(1.06);  }
+  20% { transform: translateX(-2px) rotate(-2deg) scale(1);  }
+  30% { transform: translateX(1px) rotate(1deg) scale(1);  }
+  40% { transform: translateX(0) rotate(0deg) scale(1);  }
+   70% { opacity: 1;  }
+   100% { opacity: 0; transform: translateX(25px) rotate(6deg) scale(0.88);  }
+}
+/* ===== WICKET (neutral — dismissal mode unknown) ===== */
+#scorecard.sc-cricket-wicket .sc-anim-wicket {
+  display: block; font-size: 88px; letter-spacing: 8px;
+  background: linear-gradient(135deg, #ff2d55 0%, #8b5cf6 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 0 0 20px rgba(139,92,246,0.7), 0 0 50px rgba(255,45,85,0.4);
+  animation: aw 4s cubic-bezier(0.22,1,0.36,1) forwards;
+}
+@keyframes aw {
+  0% { opacity: 0; transform: scale(0.1) rotate(-8deg);  }
+  10% { opacity: 1; transform: scale(1.25) rotate(2deg);  }
+  20% { transform: scale(0.96) rotate(-1deg);  }
+  30% { transform: scale(1.04) rotate(0deg);  }
+  40% { transform: scale(1) rotate(0deg);  }
+  70% { opacity: 1;  }
+  100% { opacity: 0; transform: scale(1.15) translateY(12px);  }
+}
+

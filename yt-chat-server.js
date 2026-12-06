@@ -769,8 +769,13 @@ async function connectOBS() {
   startSubscriberPolling();
   connectOBS();
 
+  // Platform-neutral overlay level ('off' | 'clean' | 'strict'), pushed by multistream/ while
+  // simulcasting. Kept so an overlay that reloads mid-stream comes back in the same mode.
+  let simulcastLevel = 'off';
+
   wss.on('connection', (ws, request) => {
     console.log('Client connected');
+    if (simulcastLevel !== 'off') ws.send(JSON.stringify({ type: 'simulcast', level: simulcastLevel }));
      ws.send(JSON.stringify({ type: 'connected', message: 'YouTube Chat Bridge ready', fake: false, mode: MODE }));
     ws.send(JSON.stringify({ type: 'viewers', count: currentViewers }));
     ws.send(JSON.stringify({ type: 'subscribers', count: currentSubscribers, goal: currentSubGoal, remaining: currentSubscribers == null ? null : Math.max(0, currentSubGoal - currentSubscribers) }));
@@ -789,7 +794,12 @@ async function connectOBS() {
         if (portrait && raw.length <= 32_768 && ['portrait-comment', 'portrait-hide-comment'].includes(data.type)) {
           portrait.ingest(request.socket.remoteAddress, data);
         }
-        if (['score', 'goals', 'show-comment', 'hide-comment', 'youtube-chat', 'replay', 'score-visible', 'new_user_alert'].includes(data.type)) {
+        if (data.type === 'simulcast') {
+          simulcastLevel = ['clean', 'strict'].includes(data.level) ? data.level : 'off';
+          data.level = simulcastLevel;
+          raw = JSON.stringify(data);
+        }
+        if (['score', 'goals', 'show-comment', 'hide-comment', 'youtube-chat', 'replay', 'score-visible', 'new_user_alert', 'simulcast'].includes(data.type)) {
           wss.clients.forEach(client => {
             if (client !== ws && client.readyState === WebSocket.OPEN) client.send(raw.toString());
           });

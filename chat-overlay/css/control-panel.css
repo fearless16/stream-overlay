@@ -1,0 +1,141 @@
+/* Chat overlay: Bottom control panel.
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+/* ════════════════════════════════════════
+   BOTTOM CONTROL PANEL
+   ════════════════════════════════════════ */
+#ctrl-panel {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  z-index: 50;
+  pointer-events: all;
+  display: flex; flex-direction: column; align-items: center;
+}
+#ctrl-tab {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: rgba(255,45,85,0.08);
+  border: 1px solid rgba(255,45,85,0.12);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  padding: 10px 28px;
+  cursor: pointer;
+  transition: all 0.2s;
+  backdrop-
+}
+#ctrl-tab:hover {
+  background: rgba(255,45,85,0.15);
+  transform: translateY(-2px);
+}
+#ctrl-tab .ct-label {
+  font-size: 14px; font-weight: 900;
+  color: var(--neon-red); text-transform: uppercase;
+  letter-spacing: 2px;
+}
+#ctrl-tab .ct-arrow {
+  font-size: 14px; color: var(--neon-red);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  display: inline-block;
+}
+
+#ctrl-body {
+  width: 100%;
+  background: rgba(4, 3, 10, 0.98);
+  border-top: 1px solid rgba(255,45,85,0.12);
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex; flex-direction: column;
+}
+#ctrl-panel.open #ctrl-body { max-height: 500px; }
+#ctrl-panel.open #ctrl-tab .ct-arrow { transform: rotate(180deg); }
+
+.ctrl-section {
+  padding: 16px 40px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  display: flex; align-items: center; gap: 0;
+}
+.ctrl-section:last-child { border-bottom: none; }
+.ctrl-label {
+  font-size: 12px; font-weight: 900;
+  color: var(--neon-blue); text-transform: uppercase;
+  letter-spacing: 2px;
+  width: 110px; flex-shrink: 0;
+}
+.ctrl-fields {
+  display: flex; gap: 12px; flex: 1;
+  align-items: center; flex-wrap: wrap;
+}
+.ctrl-fields input, .ctrl-fields select {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: var(--text); font-size: 15px; font-weight: 600;
+  outline: none; font-family: inherit;
+  transition: all 0.2s;
+}
+.ctrl-fields input:focus, .ctrl-fields select:focus {
+  border-color: var(--neon-red);
+  box-shadow: 0 0 0 3px rgba(255,45,85,0.1), 0 0 12px rgba(255,45,85,0.08);
+  background: rgba(255,255,255,0.06);
+}
+.ctrl-fields input::placeholder { color: rgba(255,255,255,0.15); font-weight: 500; }
+.ctrl-fields input.w-sm { width: 110px; }
+.ctrl-fields input.w-md { width: 150px; }
+.ctrl-fields input.w-lg { flex: 1; min-width: 220px; }
+
+.ctrl-btn {
+  background: linear-gradient(135deg, var(--neon-red), #aa0022);
+  border: none; border-radius: 10px;
+  padding: 11px 28px;
+  color: #fff; font-size: 15px; font-weight: 900;
+  cursor: pointer; letter-spacing: 0.5px;
+  box-shadow: 0 4px 16px rgba(255,45,85,0.2), 0 0 0 1px rgba(255,45,85,0.2);
+  transition: all 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+.ctrl-btn::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.5s;
+}
+.ctrl-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px rgba(255,45,85,0.3), 0 0 0 1px rgba(255,45,85,0.3);
+}
+.ctrl-btn:hover::before { transform: translateX(100%); }
+.ctrl-btn:active { transform: translateY(0); }
+
+.ctrl-btn.blue {
+  background: rgba(0,212,255,0.08);
+  border: 1px solid rgba(0,212,255,0.15);
+  box-shadow: 0 0 0 1px rgba(0,212,255,0.1);
+  color: var(--neon-blue);
+}
+.ctrl-btn.blue:hover {
+  background: rgba(0,212,255,0.15);
+  box-shadow: 0 0 0 1px rgba(0,212,255,0.2), 0 4px 16px rgba(0,212,255,0.1);
+}
+.ctrl-btn.sm { padding: 8px 18px; font-size: 13px; }
+
+.goal-inline { display: flex; align-items: center; gap: 12px; }
+.goal-inline .gi-label { font-size: 13px; font-weight: 700; color: var(--text2); white-space: nowrap; }
+
+.ctrl-hint {
+  padding: 10px 40px;
+  font-size: 12px; color: var(--muted);
+  text-align: center; font-weight: 700;
+  letter-spacing: 0.5px;
+  border-top: 1px solid rgba(255,255,255,0.03);
+}
+.ctrl-hint kbd {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text2);
+}
+

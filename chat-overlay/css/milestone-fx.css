@@ -1,0 +1,309 @@
+/* Chat overlay: Milestone celebrations.
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+/* ════════════════════════════════════════
+   MILESTONE ANIMATIONS — Futuristic celebrations
+   (batter every 50: 50 / 100 / 150 / 200 / 250,
+    bowler 3 / 4 / 5-wicket haul)
+   Renders on its own sc-ms-layer so the classic cricket
+   celebrations are never disturbed. 2-line format:
+   milestone label + CONGRATULATIONS. Every event gets a
+   distinct color identity.
+   ════════════════════════════════════════ */
+#scorecard .sc-ms-layer { perspective: 1200px; 
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 1000;
+  border-radius: 18px;
+  opacity: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 32px;
+  will-change: opacity;
+}
+#scorecard .sc-ms-layer.active { opacity: 1; }
+#sc-ms-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+
+#scorecard .sc-ms-item {
+  display: none;
+  position: relative;
+  flex-shrink: 0;
+  font-weight: 900;
+  font-family: 'Orbitron', 'Montserrat', 'Arial Black', sans-serif; text-transform: uppercase;
+  line-height: 1;
+  max-width: 100%; max-height: 100%;
+  box-sizing: border-box;
+  will-change: transform, opacity;
+  z-index: 1;
+}
+#scorecard .sc-ms-item::before,
+#scorecard .sc-ms-item::after {
+  content: attr(data-text);
+  position: absolute; inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+#scorecard .sc-ms-item::before { color: var(--ms-cyan); }
+#scorecard .sc-ms-item::after  { color: var(--ms-magenta); }
+
+#scorecard .sc-ms-layer::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -30%; height: 22%;
+  background: linear-gradient(180deg, transparent, rgba(0,240,255,0.09), rgba(123,77,255,0.12), transparent);
+  opacity: 0; z-index: 2;
+}
+
+/* One distinct color identity per milestone event */
+#scorecard.sc-ms-50  { --ms-cyan: #00e5ff; --ms-magenta: #7b4dff; --ms-glow: rgba(0,229,255,0.45); }
+#scorecard.sc-ms-100 { --ms-cyan: #ff8adf; --ms-magenta: #ff2ec4; --ms-glow: rgba(255,46,196,0.45); }
+#scorecard.sc-ms-150 { --ms-cyan: #c6ff00; --ms-magenta: #00e676; --ms-glow: rgba(198,255,0,0.4); }
+#scorecard.sc-ms-200 { --ms-cyan: #ffd700; --ms-magenta: #ff9100; --ms-glow: rgba(255,193,7,0.45); }
+#scorecard.sc-ms-250 { --ms-cyan: #b06bff; --ms-magenta: #6d28d9; --ms-glow: rgba(176,107,255,0.45); }
+#scorecard.sc-ms-3   { --ms-cyan: #00ffa3; --ms-magenta: #00c853; --ms-glow: rgba(0,255,163,0.5); }
+#scorecard.sc-ms-4   { --ms-cyan: #ff5252; --ms-magenta: #d50000; --ms-glow: rgba(255,82,82,0.5); }
+#scorecard.sc-ms-5   { --ms-cyan: #ff9100; --ms-magenta: #ff3d00; --ms-glow: rgba(255,145,0,0.5); }
+
+#scorecard.sc-ms-50 .sc-ms-layer::before,
+#scorecard.sc-ms-100 .sc-ms-layer::before,
+#scorecard.sc-ms-150 .sc-ms-layer::before,
+#scorecard.sc-ms-200 .sc-ms-layer::before,
+#scorecard.sc-ms-250 .sc-ms-layer::before,
+#scorecard.sc-ms-3 .sc-ms-layer::before,
+#scorecard.sc-ms-4 .sc-ms-layer::before,
+#scorecard.sc-ms-5 .sc-ms-layer::before {
+  animation: msScan 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes msScan {
+  0% { transform: translateY(0); opacity: 0; }
+  12% { opacity: 1; }
+  34% { transform: translateY(560%); opacity: 0; }
+  100% { transform: translateY(560%); opacity: 0; }
+}
+
+#scorecard.sc-ms-50 .sc-ms-50,
+#scorecard.sc-ms-100 .sc-ms-100,
+#scorecard.sc-ms-150 .sc-ms-150,
+#scorecard.sc-ms-200 .sc-ms-200,
+#scorecard.sc-ms-250 .sc-ms-250 {
+  display: block;
+  animation: msPop 4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes msPop {
+  0% { opacity: 0; transform: scale(0.3) rotateX(-30deg) rotateY(25deg); }
+  12% { opacity: 1; transform: scale(1.15) rotateX(15deg) rotateY(-10deg); }
+  22% { transform: scale(0.95) rotateX(-5deg) rotateY(5deg); }
+  32% { transform: scale(1) rotateX(0deg) rotateY(0deg); }
+  75% { opacity: 1; transform: scale(1) rotateX(0deg) rotateY(0deg); }
+  100% { opacity: 0; transform: scale(0.6) rotateX(30deg) rotateY(-30deg); }
+}
+/* 3W/4W/5W hauls: wide labels (13 chars) that must never overflow the card,
+   so they get the same 4s rhythm/easing as the batsman milestones but a
+   smaller entrance scale that stays inside the layer (no clipping/jitter). */
+#scorecard.sc-ms-3 .sc-ms-3,
+#scorecard.sc-ms-4 .sc-ms-4,
+#scorecard.sc-ms-5 .sc-ms-5 {
+  display: flex; flex-direction: column; align-items: center;
+  animation: msHaulPop 4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes msHaulPop {
+  0% { opacity: 0; transform: scale(0.3) rotateX(-30deg) rotateY(25deg); }
+  12% { opacity: 1; transform: scale(1.05) rotateX(12deg) rotateY(-8deg); }
+  22% { transform: scale(0.95) rotateX(-4deg) rotateY(4deg); }
+  32% { transform: scale(1) rotateX(0deg) rotateY(0deg); }
+  75% { opacity: 1; transform: scale(1) rotateX(0deg) rotateY(0deg); }
+  100% { opacity: 0; transform: scale(0.6) rotateX(30deg) rotateY(-30deg); }
+}
+@keyframes msSplit {
+  0% { opacity: 0; transform: translateX(0); }
+  4% { opacity: 0.85; transform: translateX(-6px); }
+  10% { opacity: 0; transform: translateX(3px); }
+  28% { opacity: 0.6; transform: translateX(-5px); }
+  34% { opacity: 0; transform: translateX(2px); }
+  58% { opacity: 0.35; transform: translateX(-3px); }
+  66% { opacity: 0; transform: translateX(4px); }
+  100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes msSplit2 {
+  0% { opacity: 0; transform: translateX(0); }
+  4% { opacity: 0.85; transform: translateX(6px); }
+  10% { opacity: 0; transform: translateX(-3px); }
+  28% { opacity: 0.6; transform: translateX(5px); }
+  34% { opacity: 0; transform: translateX(-2px); }
+  58% { opacity: 0.35; transform: translateX(3px); }
+  66% { opacity: 0; transform: translateX(-4px); }
+  100% { opacity: 0; transform: translateX(0); }
+}
+
+#scorecard .sc-ms-3.sc-ms-item::before,
+#scorecard .sc-ms-4.sc-ms-item::before,
+#scorecard .sc-ms-5.sc-ms-item::before,
+#scorecard .sc-ms-3.sc-ms-item::after,
+#scorecard .sc-ms-4.sc-ms-item::after,
+#scorecard .sc-ms-5.sc-ms-item::after { content: none; }
+
+#scorecard.sc-ms-50 .sc-ms-item::before,
+#scorecard.sc-ms-100 .sc-ms-item::before,
+#scorecard.sc-ms-150 .sc-ms-item::before,
+#scorecard.sc-ms-200 .sc-ms-item::before,
+#scorecard.sc-ms-250 .sc-ms-item::before,
+#scorecard.sc-ms-3 .sc-ms-item::before,
+#scorecard.sc-ms-4 .sc-ms-item::before,
+#scorecard.sc-ms-5 .sc-ms-item::before { animation: msSplit 4s ease forwards; }
+#scorecard.sc-ms-50 .sc-ms-item::after,
+#scorecard.sc-ms-100 .sc-ms-item::after,
+#scorecard.sc-ms-150 .sc-ms-item::after,
+#scorecard.sc-ms-200 .sc-ms-item::after,
+#scorecard.sc-ms-250 .sc-ms-item::after,
+#scorecard.sc-ms-3 .sc-ms-item::after,
+#scorecard.sc-ms-4 .sc-ms-item::after,
+#scorecard.sc-ms-5 .sc-ms-item::after { animation: msSplit2 4s ease forwards; }
+
+.sc-ms-item.sc-ms-50 {
+  font-size: 150px; letter-spacing: 5px;
+  background: linear-gradient(to bottom, #ffffff 0%, #b3e5fc 30%, #03a9f4 50%, #0277bd 51%, #00e5ff 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 
+    0px 1px 0px #01579b, 0px 2px 0px #014377, 0px 3px 0px #013259, 
+    0px 4px 0px #01223d, 0px 5px 0px #001322, 
+    0px 10px 20px rgba(0, 229, 255, 0.8), 0px 20px 40px rgba(0,0,0,0.9);
+}
+.sc-ms-item.sc-ms-100 {
+  font-size: 138px; letter-spacing: 5px;
+  background: linear-gradient(to bottom, #ffffff 0%, #fff9c4 30%, #ffd600 50%, #f57f17 51%, #ffea00 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 
+    0px 1px 0px #b28900, 0px 2px 0px #997500, 0px 3px 0px #806200, 
+    0px 4px 0px #664e00, 0px 5px 0px #4d3b00, 
+    0px 10px 20px rgba(255, 214, 0, 0.8), 0px 20px 40px rgba(0,0,0,0.9);
+}
+.sc-ms-item.sc-ms-150 {
+  font-size: 138px; letter-spacing: 5px;
+  background: linear-gradient(to bottom, #ffffff 0%, #f3e5f5 30%, #d500f9 50%, #aa00ff 51%, #ff00ea 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: 
+    0px 1px 0px #6a0080, 0px 2px 0px #550066, 0px 3px 0px #40004d, 
+    0px 4px 0px #2a0033, 0px 5px 0px #15001a, 
+    0px 10px 20px rgba(213, 0, 249, 0.8), 0px 20px 40px rgba(0,0,0,0.9);
+}
+.sc-ms-item.sc-ms-200, 
+.sc-ms-item.sc-ms-250 {
+  font-size: 100px; letter-spacing: 2px;
+  background: linear-gradient(135deg, var(--ms-cyan) 0%, var(--ms-magenta) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  color: #b06bff;
+  text-shadow: 0 0 18px var(--ms-glow);
+}
+.sc-ms-item.sc-ms-3, .sc-ms-item.sc-ms-4, 
+
+.sc-ms-item.sc-ms-5 {
+  display: flex; flex-direction: column; align-items: center;
+  font-size: 52px; letter-spacing: 2px;
+  color: #ff9100;
+  text-shadow: 0 0 18px var(--ms-glow);
+}
+#scorecard .sc-ms-item.sc-ms-3 .ms-haul-num,
+#scorecard .sc-ms-item.sc-ms-4 .ms-haul-num,
+#scorecard .sc-ms-item.sc-ms-5 .ms-haul-num {
+  font-size: 110px; line-height: 0.95;
+  background: linear-gradient(135deg, var(--ms-cyan) 0%, var(--ms-magenta) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  filter: drop-shadow(0 0 18px var(--ms-glow));
+}
+#scorecard .sc-ms-item.sc-ms-3 .ms-haul-label,
+#scorecard .sc-ms-item.sc-ms-4 .ms-haul-label,
+#scorecard .sc-ms-item.sc-ms-5 .ms-haul-label {
+  font-size: 34px; letter-spacing: 8px; margin-top: 6px;
+  background: linear-gradient(135deg, var(--ms-cyan) 0%, var(--ms-magenta) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  filter: drop-shadow(0 0 12px var(--ms-glow));
+}
+#scorecard .sc-ms-item.sc-ms-3 .ms-haul-congrats,
+#scorecard .sc-ms-item.sc-ms-4 .ms-haul-congrats,
+#scorecard .sc-ms-item.sc-ms-5 .ms-haul-congrats {
+  font-size: 20px; letter-spacing: 4px; margin-top: 10px;
+  font-weight: 900;
+  background: linear-gradient(90deg, var(--ms-cyan) 0%, #ffffff 50%, var(--ms-magenta) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  color: #00f0ff;
+  filter: drop-shadow(0 0 8px var(--ms-glow));
+  opacity: 0;
+}
+#scorecard.sc-ms-3 .sc-ms-3 .ms-haul-congrats,
+#scorecard.sc-ms-4 .sc-ms-4 .ms-haul-congrats,
+#scorecard.sc-ms-5 .sc-ms-5 .ms-haul-congrats { animation: msCongratsIn 4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+#scorecard.sc-ms-3 .sc-ms-congrats-line,
+#scorecard.sc-ms-4 .sc-ms-congrats-line,
+#scorecard.sc-ms-5 .sc-ms-congrats-line { display: none; }
+
+#scorecard.sc-ms-3 .sc-ms-item,
+#scorecard.sc-ms-4 .sc-ms-item,
+#scorecard.sc-ms-5 .sc-ms-item { padding: 12px 0; }
+
+/* CONGRATULATIONS — line 2 of the milestone animation, below the label */
+#scorecard .sc-ms-congrats-line {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 18px;
+  font-family: 'Orbitron', 'Montserrat', sans-serif;
+  font-size: 28px; font-weight: 900; letter-spacing: 5px; line-height: 1;
+  color: #fff;
+  text-transform: uppercase;
+  background: none;
+  -webkit-background-clip: initial; -webkit-text-fill-color: initial; background-clip: initial;
+  text-shadow: 0 0 10px rgba(255,255,255,0.8), 0 0 20px rgba(255,255,255,0.4);
+  border-top: 2px solid rgba(255,255,255,0.5);
+  border-bottom: 2px solid rgba(255,255,255,0.5);
+  padding: 10px 0;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+}
+#scorecard .sc-ms-layer.active .sc-ms-congrats-line {
+  animation: msCongratsIn 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes msCongratsIn {
+  0% { opacity: 0; transform: translateY(16px) scale(0.8); }
+  10% { opacity: 1; transform: translateY(0) scale(1.05); }
+  18% { transform: translateY(0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px) scale(1.08); }
+}
+
+.sc-target {
+  margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid rgba(255,45,85,0.06);
+}
+.sc-target-label {
+  display: flex; justify-content: space-between;
+  font-size: 12px; font-weight: 800; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+.sc-target-bar {
+  height: 6px; background: rgba(255,255,255,0.04);
+  border-radius: 3px; overflow: hidden;
+  position: relative;
+}
+.sc-target-fill {
+  height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--neon-red), #ff6b35, var(--gold));
+  background-size: 200% 100%;
+  transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  animation: scTargetGradient 3s ease-in-out infinite;
+}
+.sc-target-fill::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  animation: shimmer 2s infinite;
+}
+.sc-target-anim {
+  animation: scTargetPulse 0.6s ease;
+}
+@keyframes scTargetPulse {
+  0% { filter: brightness(1); }
+  50% { filter: brightness(1.5); }
+  100% { filter: brightness(1); }
+}
+@keyframes scTargetGradient {
+  0%,100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+

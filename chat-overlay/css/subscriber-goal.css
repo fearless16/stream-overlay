@@ -1,0 +1,110 @@
+/* Chat overlay: Subscriber goal widget.
+   Moved verbatim from the inline <style> in chat-overlay.html; that file
+   links the stylesheets in cascade order. */
+/* ════════════════════════════════════════
+   SUBSCRIBER GOAL WIDGET — count-up to SUB_GOAL
+   Standalone top-right chip (just left of the chat panel). Shows the channel's
+   live subscriber count animating up toward the target, with a progress bar.
+   Hidden until the first real subscriber payload arrives so it never shows a
+   misleading "— / 500" before the Data API responds.
+   ════════════════════════════════════════ */
+  #sub-widget {
+    width: 100%;
+    background: linear-gradient(135deg, rgba(24,16,2,0.94), rgba(9,7,16,0.96));
+    backdrop-
+    border: 1px solid rgba(255,215,0,0.28);
+    border-radius: 14px;
+    padding: 14px 16px;
+    pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    position: relative;
+    overflow: hidden;
+  }
+  #sub-widget::before {
+    content: ''; position: absolute; top: 0; right: 0;
+    width: 140px; height: 140px;
+    background: radial-gradient(circle, rgba(255,215,0,0.16), transparent 70%);
+    pointer-events: none;
+  }
+  #sub-widget .sw-burst {
+    position: absolute; right: 14px; top: 12px;
+    width: 52px; height: 52px; pointer-events: none;
+    border-radius: 50%;
+    border: 2px solid rgba(255,215,0,0);
+    opacity: 0;
+  }
+  #sub-widget.bumping .sw-burst { animation: subBurst 8s ease-out forwards; }
+  #sub-widget.bumping .sw-count { animation: subPop 8s ease-in-out; }
+  #sub-widget.bumping { animation: subGlow 8s ease-out; }
+  @keyframes subBurst {
+    0% { transform: scale(0.35); border-color: rgba(255,215,0,0.95); opacity: 1; }
+    12% { transform: scale(1.15); border-color: rgba(255,215,0,0.85); opacity: 0.95; }
+    35% { transform: scale(1.55); border-color: rgba(255,215,0,0.5); opacity: 0.7; }
+    60% { transform: scale(1.95); border-color: rgba(255,215,0,0.28); opacity: 0.45; }
+    100% { transform: scale(2.6); border-color: rgba(255,215,0,0); opacity: 0; }
+  }
+  @keyframes subPop {
+    0% { transform: scale(1); }
+    8% { transform: scale(1.32); text-shadow: 0 0 30px rgba(255,215,0,0.95); }
+    20% { transform: scale(1.18); }
+    38% { transform: scale(1.28); text-shadow: 0 0 34px rgba(255,215,0,0.9); }
+    55% { transform: scale(1.2); }
+    72% { transform: scale(1.26); text-shadow: 0 0 30px rgba(255,215,0,0.8); }
+    85% { transform: scale(1.16); }
+    100% { transform: scale(1); text-shadow: 0 0 18px rgba(255,215,0,0.35); }
+  }
+  @keyframes subGlow {
+    0% { box-shadow: 0 0 0 rgba(255,215,0,0); }
+    10% { box-shadow: 0 0 36px 8px rgba(255,215,0,0.55); }
+    45% { box-shadow: 0 0 26px 5px rgba(255,215,0,0.4); }
+    100% { box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  }
+#sub-widget.hidden { display: none; }
+#sub-widget .sw-top {
+  display: flex; align-items: baseline; gap: 6px;
+}
+#sub-widget .sw-count {
+  font-size: 46px; font-weight: 900;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+  text-shadow: 0 0 20px rgba(255,215,0,0.4);
+  line-height: 1;
+}
+#sub-widget .sw-slash { font-size: 28px; font-weight: 800; color: var(--muted); }
+#sub-widget .sw-goal { font-size: 32px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+#sub-widget .sw-bar {
+  height: 10px; border-radius: 5px;
+  background: rgba(255,255,255,0.12);
+  overflow: hidden; margin-top: 10px;
+}
+#sub-widget .sw-bar i {
+  display: block; height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--gold), #ff9500);
+  border-radius: 5px;
+  transition: width 0.9s ease;
+}
+#sub-widget.reached .sw-bar i { background: linear-gradient(90deg, var(--green), #00b3a4); }
+#sub-widget .sw-bottom {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 9px;
+}
+#sub-widget .sw-label {
+  font-size: 14px; font-weight: 800; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 2px;
+}
+#sub-widget .sw-remain { font-size: 16px; font-weight: 800; color: #ff9500; font-variant-numeric: tabular-nums; }
+#sub-widget.reached .sw-remain { color: var(--green); }
+
+/* Mobile / small screens: make the subscriber widget a full-width prominent banner */
+@media (max-width: 820px) {
+  #right-panel { right: 0; left: 0; width: 100%; padding: 10px 10px; gap: 10px; }
+  #sub-widget { border-radius: 16px; padding: 16px 18px; }
+  #sub-widget .sw-count { font-size: 58px; }
+  #sub-widget .sw-slash { font-size: 36px; }
+  #sub-widget .sw-goal { font-size: 42px; }
+  #sub-widget .sw-label { font-size: 17px; }
+  #sub-widget .sw-remain { font-size: 19px; }
+  #sub-widget .sw-burst { width: 84px; height: 84px; }
+}
+
