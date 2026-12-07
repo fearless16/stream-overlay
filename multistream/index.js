@@ -4,6 +4,7 @@ const KickPlatform = require('./platforms/kick');
 const InstagramPlatform = require('./platforms/instagram');
 const MultistreamServer = require('./server');
 const OverlayNotifier = require('./overlay-notify');
+const { startAutoSync } = require('./sync-metadata');
 
 class MultiStreamManager {
   constructor() {
@@ -12,6 +13,7 @@ class MultiStreamManager {
     this.server = null;
     this.overlay = new OverlayNotifier();
     this._startGen = 0;
+    this._stopSync = null;
     this.relayOpts = { mode: config.MODE, encoder: config.ENCODER, fps: config.FPS };
 
     this.initializePlatforms();
@@ -46,6 +48,8 @@ class MultiStreamManager {
       return;
     }
 
+    this.startMetadataSync();
+
     // Switch the overlay to its platform-neutral mode BEFORE any frame reaches Twitch/Kick.
     const level = OverlayNotifier.normalize(config.SIMULCAST_CLEAN);
     this.overlay.setLevel(level);
@@ -66,8 +70,26 @@ class MultiStreamManager {
     });
   }
 
+  /** Mirror the YouTube title, tags, category and language onto Twitch/Kick while relaying. */
+  startMetadataSync() {
+    this.stopMetadataSync();
+    if (String(process.env.MULTISTREAM_SYNC || '').toLowerCase() === 'off') return;
+    const targets = [];
+    if (config.PLATFORMS.TWITCH.enabled) targets.push('twitch');
+    if (config.PLATFORMS.KICK.enabled) targets.push('kick');
+    if (!targets.length) return;
+    console.log(`[MultiStream] Syncing YouTube title/tags to ${targets.join(' + ')}.`);
+    this._stopSync = startAutoSync({ platforms: targets });
+  }
+
+  stopMetadataSync() {
+    if (this._stopSync) this._stopSync();
+    this._stopSync = null;
+  }
+
   stopPlatforms() {
     console.log('[MultiStream] Stopping all FFmpeg streams...');
+    this.stopMetadataSync();
     this._startGen++; // cancel a start that is still waiting on the overlay
     this.platforms.forEach(platform => {
       platform.stop();

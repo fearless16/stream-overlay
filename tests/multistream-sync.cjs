@@ -9,6 +9,7 @@ const path = require('path');
 
 const tokenFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ms-tok-')), 'tokens.json');
 process.env.MULTISTREAM_TOKEN_FILE = tokenFile;
+process.env.MULTISTREAM_OUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-out-'));
 process.env.TWITCH_CLIENT_ID = 'cid';
 process.env.STREAM_LANGUAGE = 'hi';
 fs.writeFileSync(tokenFile, JSON.stringify({
@@ -18,6 +19,10 @@ fs.writeFileSync(tokenFile, JSON.stringify({
 
 const sync = require('../multistream/sync-metadata');
 const Platform = require('../multistream/Platform');
+// The modules load the real .env; keep the operator's own tag/title settings out of the assertions.
+delete process.env.STREAM_TAGS;
+delete process.env.STREAM_TITLE_SUFFIX;
+delete process.env.VIDEO_ID;
 
 const meta = {
   title: "India vs SL T20 LIVE | Subscribe on YouTube",
@@ -32,7 +37,7 @@ function mockFetch(routes, calls) {
     for (const [re, reply] of routes) {
       if (re.test(`${method} ${url}`)) {
         const [status, body] = reply;
-        return { ok: status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)) };
+        return { ok: status < 300, status, text: async () => (body === undefined ? '' : JSON.stringify(body)), json: async () => body };
       }
     }
     return { ok: false, status: 404, text: async () => 'unrouted ' + url };
@@ -54,6 +59,109 @@ test('tags: <=10, <=25 chars, no spaces/special chars, unique', () => {
   assert.equal(new Set(p.tags.map((t) => t.toLowerCase())).size, p.tags.length);
   assert.ok(p.tags.includes('sanjusamson'));
   assert.ok(!p.tags.some((t) => t.length > 25));
+});
+
+test('tags: the match\'s YouTube SEO comes first, multi-word tags join, platform tags drop', () => {
+  const p = sync.buildPayload({
+    title: 'IND vs AUS LIVE #INDvsAUS #YouTubeLive',
+    description: 'Full match commentary #T20WorldCup #Subscribe',
+    tags: ['india vs australia', 'Mohammed Siraj', 'youtube live', 'yt', 'kick', 'twitch stream'],
+  }, 'twitch');
+  assert.deepEqual(p.tags.slice(0, 4), ['INDvsAUS', 'IndiaVsAustralia', 'MohammedSiraj', 'T20WorldCup']);
+  assert.ok(!p.tags.some((t) => /youtube|twitch|^kick$|^yt$|subscribe/i.test(t)), p.tags.join());
+  assert.ok(p.tags.includes('Cricket'), 'base tags still fill the rest');
+  assert.ok(p.tags.length <= 10);
+});
+
+test('a long "A vs B" tag becomes one tag per team', () => {
+  const p = sync.buildPayload({ title: 'x', tags: ['dubai capitals vs desert vipers', 'dc vs dv live'] }, 'twitch');
+  assert.deepEqual(p.tags.slice(0, 3), ['DubaiCapitals', 'DesertVipers', 'DcVsDvLive']);
+});
+
+test('base tags keep a few slots even when YouTube has many tags', () => {
+  const many = Array.from({ length: 20 }, (_, i) => `player${i}`);
+  const p = sync.buildPayload({ title: 'x', tags: many }, 'kick');
+  assert.equal(p.tags.length, 10);
+  assert.deepEqual(p.tags.slice(7), ['Cricket', 'IndianCricket', 'Hindi']);
+});
+
+test('language: STREAM_LANGUAGE wins, else the YouTube video language', () => {
+  const saved = process.env.STREAM_LANGUAGE;
+  try {
+    assert.equal(sync.buildPayload({ title: 'x', tags: [], language: 'en' }, 'twitch').language, 'hi');
+    delete process.env.STREAM_LANGUAGE;
+    assert.equal(sync.buildPayload({ title: 'x', tags: [], language: 'en' }, 'twitch').language, 'en');
+    assert.equal(sync.buildPayload({ title: 'x', tags: [] }, 'twitch').language, null);
+  } finally { process.env.STREAM_LANGUAGE = saved; }
+  const yt = require('../multistream/youtube');
+  assert.equal(yt.platformLanguage('en-IN'), 'en');
+  assert.equal(yt.platformLanguage('zxx'), null);
+});
+
+const ytVideo = (id, title, live = 'live') => [200, { items: [{ id, snippet: { title, description: '', tags: ['india vs sl'], defaultAudioLanguage: 'hi', liveBroadcastContent: live, thumbnails: {} } }] }];
+const twitchRoutes = [
+  [/^GET https:\/\/api\.twitch\.tv\/helix\/users/, [200, { data: [{ id: '42', login: 'chan' }] }]],
+  [/search\/categories/, [200, { data: [{ id: '99', name: 'Cricket' }] }]],
+  [/^PATCH .*helix\/channels/, [204]],
+];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('auto sync: patches once, re-patches only when the YouTube title changes', async () => {
+  process.env.YOUTUBE_API_KEY = 'k';
+  process.env.VIDEO_ID = 'vid1';
+  let title = 'IND vs SL LIVE';
+  const calls = [];
+  mockFetch([[/googleapis.*videos/, null], ...twitchRoutes], calls);
+  const routed = global.fetch;
+  global.fetch = async (url, init) => (/googleapis.*videos/.test(url)
+    ? { ok: true, status: 200, json: async () => ytVideo('vid1', title)[1] }
+    : routed(url, init));
+  const quiet = { log() {}, warn() {}, error() {} };
+  const stop = sync.startAutoSync({ platforms: ['twitch'], everyMs: 30, findMs: 30, log: quiet });
+  try {
+    await wait(100);
+    let patches = calls.filter((c) => c.method === 'PATCH');
+    assert.equal(patches.length, 1, 'unchanged meta is not re-sent');
+    assert.equal(patches[0].body.title, 'IND vs SL LIVE');
+    assert.equal(patches[0].body.broadcaster_language, 'hi');
+    assert.ok(patches[0].body.tags.includes('IndiaVsSl'));
+    title = 'IND vs SL LIVE | 2nd Innings';
+    await wait(100);
+    patches = calls.filter((c) => c.method === 'PATCH');
+    assert.equal(patches.length, 2);
+    assert.equal(patches[1].body.title, 'IND vs SL LIVE | 2nd Innings');
+  } finally { stop(); delete process.env.VIDEO_ID; }
+});
+
+test('auto sync: an ended VIDEO_ID is never mirrored; the live search finds the real one', async () => {
+  process.env.YOUTUBE_API_KEY = 'k';
+  process.env.VIDEO_ID = 'old';
+  const calls = [];
+  mockFetch([
+    [/googleapis.*videos\?.*id=old/, ytVideo('old', 'Last week match', 'none')],
+    [/googleapis.*search\?/, [200, { items: [{ id: { videoId: 'new' } }] }]],
+    [/googleapis.*videos\?.*id=new/, ytVideo('new', 'Today match')],
+    ...twitchRoutes,
+  ], calls);
+  const stop = sync.startAutoSync({ platforms: ['twitch'], everyMs: 1000, findMs: 1000, log: { log() {}, warn() {}, error() {} } });
+  try {
+    await wait(80);
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    assert.equal(patches.length, 1);
+    assert.equal(patches[0].body.title, 'Today match');
+  } finally { stop(); delete process.env.VIDEO_ID; }
+});
+
+test('auto sync: nothing is sent while no YouTube video is live', async () => {
+  process.env.YOUTUBE_API_KEY = 'k';
+  const calls = [];
+  mockFetch([[/googleapis.*search\?/, [200, { items: [] }]], ...twitchRoutes], calls);
+  const stop = sync.startAutoSync({ platforms: ['twitch'], everyMs: 20, findMs: 20, maxSearches: 2, log: { log() {}, warn() {}, error() {} } });
+  try {
+    await wait(120);
+    assert.ok(!calls.some((c) => c.method === 'PATCH'));
+    assert.equal(calls.filter((c) => /search\?/.test(c.url)).length, 2, 'live search is capped (100 quota units each)');
+  } finally { stop(); }
 });
 
 test('twitch adapter: exact category match, PATCH body and auth headers', async () => {

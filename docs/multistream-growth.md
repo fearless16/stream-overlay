@@ -29,17 +29,28 @@ OBS (4K60) --FFmpeg output--> rtmp://127.0.0.1/live/obs  (node-media-server hub,
 npm run multistream:auth:twitch    # once: prints a code + URL, approve as the channel owner
 npm run multistream:auth:kick      # once: needs redirect http://localhost:8787/callback registered in the Kick dev app
 npm run multistream:sync -- --dry-run   # preview, sends nothing
-npm run multistream:sync                # live YouTube broadcast -> Twitch + Kick
+npm run multistream:sync                # live YouTube broadcast -> Twitch + Kick, now
 ```
 
-- Finds your live broadcast on the channel (search.list, 100 quota units); falls back to `VIDEO_ID`. `--video <id>` overrides.
+- **Automatic:** `npm run multistream` (what `start-system.bat` starts) runs this sync by itself as soon as the OBS feed
+  arrives, then re-reads the YouTube video every `MULTISTREAM_SYNC_MINUTES` (default 5) and re-sends only when the title or
+  tags changed. Nothing is sent while no YouTube video is live, so an ended `VIDEO_ID` never pushes last match's title.
+  `MULTISTREAM_SYNC=off` turns it off. The two `auth` commands above are still needed once, or every sync logs "Not authorized".
+- Finds the broadcast via `VIDEO_ID` when that video is live or upcoming (1 quota unit), else the channel live search
+  (100 units; the auto sync stops searching after 6 tries). `--video <id>` overrides.
 - Title: same as YouTube, with promo of other platforms removed ("Subscribe on YouTube", "Watch on Kick") because Twitch bans it.
   Twitch limit 140 chars. Kick documents no cap; the script stays at 100 to be safe.
 - Category: tries `Cricket` then `Sports` (exact name match only). Twitch has a Cricket category; Kick's `/categories/cricket` 404s, so
   expect Sports there unless the v2 search finds one.
 - Tags: Twitch max 10, 25 chars, letters/digits only. Twitch advises changing tags each time you go live.
+  Order: title hashtags, the YouTube video's tags, description hashtags, then `STREAM_TAGS` (or the default
+  Cricket/IndianCricket/Hindi...), which always keeps at least 3 slots. Multi-word tags join ("india vs australia" ->
+  `IndiaVsAustralia`); one too long for 25 chars splits per team (`DubaiCapitals`, `DesertVipers`). Tags naming
+  another platform (YouTube, yt, Kick, Twitch, Instagram...) or "subscribe" are dropped.
+- Description: neither Twitch nor Kick has a per-stream description in its API, so YouTube's description is used only
+  for its hashtags.
 - Run it **before** going live on Kick when you can. For KPP partners an API category change mid-stream can reset the multistream toggle.
-- Language: set `STREAM_LANGUAGE=hi` (Twitch only; Kick language is dashboard-only).
+- Language: `STREAM_LANGUAGE=hi`, or else the YouTube video's audio language when it is set (Twitch only; Kick language is dashboard-only).
 
 ### Thumbnails (the honest answer)
 - Twitch live thumbnails are auto snapshots about every 5 minutes and cannot be customised or refreshed. No API field.
