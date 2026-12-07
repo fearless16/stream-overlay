@@ -6,16 +6,21 @@
 //   node multistream/auth.js kick       authorize the Kick app for channel:read/channel:write
 //
 // Twitch uses the device-code flow (no redirect URI to register: you type a short code on twitch.tv).
-// Kick needs the redirect URI below registered on its developer console first.
+// Kick needs KICK_REDIRECT_URI registered on its developer console first, and Kick only accepts an
+// HTTPS redirect, so the one-time callback is served over HTTPS with a self-signed localhost
+// certificate (the browser warns once: Advanced -> continue to localhost).
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const https = require('https');
 const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 
 const TOKEN_FILE = process.env.MULTISTREAM_TOKEN_FILE || path.join(__dirname, '.tokens.json');
-const PORT = Number(process.env.OAUTH_REDIRECT_PORT) || 8787;
-const REDIRECT_URI = `http://localhost:${PORT}/callback`;
+// The default is the redirect the Kick app was registered with for the earlier go-live tool.
+const REDIRECT_URI = process.env.KICK_REDIRECT_URI || 'https://localhost:8793/simulcast/oauth';
+const CERT_DIR = path.join(__dirname, '..', 'data');
 
 const PROVIDERS = {
   twitch: {
@@ -30,7 +35,7 @@ const PROVIDERS = {
   kick: {
     authorize: 'https://id.kick.com/oauth/authorize',
     token: 'https://id.kick.com/oauth/token',
-    scopes: ['user:read', 'channel:read', 'channel:write'],
+    scopes: ['channel:read', 'channel:write'],
     clientId: () => process.env.KICK_CLIENT_ID,
     clientSecret: () => process.env.KICK_CLIENT_SECRET,
     pkce: true,
@@ -123,6 +128,24 @@ async function loginDevice(provider) {
   throw new Error('Device code expired before it was approved');
 }
 
+/** Self-signed localhost certificate for the HTTPS callback, made once with OpenSSL (Git for Windows ships it). */
+function localCert() {
+  const key = path.join(CERT_DIR, 'oauth-localhost.key');
+  const cert = path.join(CERT_DIR, 'oauth-localhost.crt');
+  if (!fs.existsSync(key) || !fs.existsSync(cert)) {
+    fs.mkdirSync(CERT_DIR, { recursive: true });
+    const args = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '3650',
+      '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'];
+    const git = process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'Git') : '';
+    const candidates = ['openssl', path.join(git, 'usr', 'bin', 'openssl.exe'), path.join(git, 'mingw64', 'bin', 'openssl.exe')];
+    const made = candidates.some((exe) => {
+      try { execFileSync(exe, args, { stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }); return true; } catch (_) { return false; }
+    });
+    if (!made) throw new Error('Cannot create the localhost HTTPS certificate. Install OpenSSL (Git for Windows ships it) and retry.');
+  }
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+}
+
 async function login(provider) {
   const p = PROVIDERS[provider];
   if (!p) throw new Error(`Unknown provider "${provider}" (twitch | kick)`);
@@ -144,19 +167,23 @@ async function login(provider) {
   if (p.pkce) { q.set('code_challenge', challenge); q.set('code_challenge_method', 'S256'); }
   const authUrl = `${p.authorize}?${q}`;
 
+  const redirect = new URL(REDIRECT_URI);
+  const tls = redirect.protocol === 'https:' ? localCert() : null;
   const code = await new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    const handle = (req, res) => {
       const u = new URL(req.url, REDIRECT_URI);
-      if (u.pathname !== '/callback') { res.writeHead(404).end(); return; }
+      if (u.pathname !== redirect.pathname) { res.writeHead(404).end(); return; }
       const ok = u.searchParams.get('state') === state && u.searchParams.get('code');
       res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/plain' });
       res.end(ok ? `${provider} authorized. You can close this tab.` : 'Authorization failed or state mismatch.');
       server.close();
-      ok ? resolve(u.searchParams.get('code')) : reject(new Error(u.searchParams.get('error_description') || 'state mismatch / no code'));
-    });
+      ok ? resolve(u.searchParams.get('code')) : reject(new Error(u.searchParams.get('error_description') || u.searchParams.get('error') || 'state mismatch / no code'));
+    };
+    const server = tls ? https.createServer(tls, handle) : http.createServer(handle);
     server.on('error', reject);
-    server.listen(PORT, '127.0.0.1', () => {
+    server.listen(Number(redirect.port) || (tls ? 443 : 80), '127.0.0.1', () => {
       console.log(`\nOpen this URL in your browser and approve access (redirect must be registered as ${REDIRECT_URI}):\n\n${authUrl}\n`);
+      if (tls) console.log('The browser warns about the self-signed localhost certificate once: choose Advanced -> continue to localhost.\n');
     });
     setTimeout(() => { server.close(); reject(new Error('Timed out waiting for authorization (5 min)')); }, 300000).unref();
   });

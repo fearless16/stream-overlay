@@ -27,7 +27,7 @@ OBS (4K60) --FFmpeg output--> rtmp://127.0.0.1/live/obs  (node-media-server hub,
 
 ```powershell
 npm run multistream:auth:twitch    # once: prints a code + URL, approve as the channel owner
-npm run multistream:auth:kick      # once: needs redirect http://localhost:8787/callback registered in the Kick dev app
+npm run multistream:auth:kick      # once: needs redirect https://localhost:8793/simulcast/oauth (or KICK_REDIRECT_URI) registered in the Kick dev app; accept the one-time localhost certificate warning
 npm run multistream:sync -- --dry-run   # preview, sends nothing
 npm run multistream:sync                # live YouTube broadcast -> Twitch + Kick, now
 ```
