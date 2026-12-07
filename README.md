@@ -6,59 +6,46 @@ overlay as a Browser Source.
 
 ## Quick start (Windows)
 
-1. Double-click **`3-go-live.bat`**.
-2. OBS opens (or refresh) — the **Cricket Overlay** source is wired in.
-
-That's it. The script:
-- starts the chat server (mock by default — switch to real with option `3`)
-- enables OBS WebSocket if needed
-- injects the browser source live (no OBS restart required)
-- opens a preview in your default browser
-
-## Entry points
-
 | File | What it does |
 |------|--------------|
-| `3-go-live.bat` | Start server + OBS + inject source + open preview (the only one you need) |
-| `1-start.bat` | Start the chat server only |
-| `2-stop.bat` | Stop the chat server |
-| `controller.bat` | Interactive menu (start/stop/switch-mode/launch-obs/...) |
-| `start.ps1` | The PowerShell that the .bat files call |
+| `start-system.bat` | Starts the chat server, score/hockey pollers, cyber-monitor and the YouTube bot, each in its own window. Asks whether to also start the Twitch/Kick relay. |
+| `stop-system.bat` | Stops everything `start-system.bat` started. |
+| `start-all.bat` | One click: `start-system.bat` with the relay, then `npm run go-live` (opens OBS if needed, checks setup, starts the feed, waits until Twitch/Kick are live). |
+| `stop-all.bat` | One click: `npm run go-live -- --stop`, then `stop-system.bat`. |
+| `start-dual.bat` | Horizontal + portrait (dual-format) daily start. See `docs/obs-dual-format-plan.md`. |
 
-## Modes
-
-Set in `.env` (`MODE=mock` or `MODE=real`). Switch any time with option `3` in the menu.
-
-- **mock** — fake chat messages on a timer. No YouTube account required. Good for testing the overlay.
-- **real** — polls the YouTube live chat via the Data API v3 (`YOUTUBE_API_KEY`) and broadcasts to the overlay.
-
-## One-command local test
-
-Run `npm run local-test`. It starts the opt-in fake feed on port 8770, points a
-headless browser at the overlay with that WebSocket URL, verifies score and
-chat delivery, runs parser and browser contract tests, and stops only the
-process it started. It does not touch YouTube, OBS, `.env`, or the real server
-ports.
+Twitch/Kick simulcast setup and troubleshooting: `docs/multistream-growth.md`.
 
 ## Real-mode setup
 
 1. Get a YouTube Data API v3 key: https://console.cloud.google.com/apis/credentials
-2. Set `MODE=real` in `.env`
+2. Set `YOUTUBE_API_KEY` in `.env`
 3. Set `VIDEO_ID` to the **currently-live** stream's ID (the part after `?v=` in the URL)
 4. Start. The chat appears in the overlay within ~5s of being posted.
+
+## Local testing
+
+- `npm run mock` starts a fake chat/score feed on `ws://localhost:8770`. Open
+  the overlay with `?ws=ws://localhost:8770` to use it; it does not touch the
+  real server ports, YouTube or OBS.
+- `npm test` runs the automated test suites (multistream, portrait, animations,
+  sticker and money FX).
 
 ## Files
 
 ```
-.env                         - mode + keys
-chat-overlay.html            - the overlay (75KB, self-contained)
-yt-chat-server.js            - real YouTube chat bridge
-mock-server.js               - fake chat for testing
-live-score-poller.js         - optional cricket score from crex.com
+.env                         - keys and settings (not in git)
+chat-overlay.html            - the overlay; scripts and styles live in chat-overlay/
+yt-chat-server.js            - YouTube chat bridge + overlay WebSocket (8765) / HTTP (8766)
+guardian.js                  - keeps yt-chat-server.js running
+live-score-poller.js         - cricket score from Cricbuzz/Crex (guardian-score.js keeps it running)
+hockey-score-poller.js       - hockey score (hockey-guardian.js keeps it running)
+mock-server.js               - fake feed for testing
+youtube-bot/                 - chat bot (greetings via local LLM)
+multistream/                 - Twitch/Kick relay, title sync and go-live
+dual-format/                 - portrait/dual-format tools
+money-fx/, sticker-fx/       - super chat and sticker effects
 obs-connect.js               - injects the browser source into OBS via WebSocket v5
-obs-inject.ps1               - fallback: writes the source into the scene JSON directly
-start.ps1                    - the controller
-1-start.bat / 2-stop.bat / 3-go-live.bat / controller.bat  - Windows entry points
 stream.sh                    - macOS/Linux menu (legacy)
 ```
 

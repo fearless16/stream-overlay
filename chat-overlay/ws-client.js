@@ -37,7 +37,6 @@ function connectWS() {
           showNewUserAlert(d.name);
         } else if (d.type === 'score') {
           updateScore(d.data, d.source);
-          // Removed auto-popup snippet to respect manual toggles
         } else if (d.type === 'show-comment') {
           // Same colour rule as the storage path: the badge builds its tint
           // from a hex colour, which a missing colour turned into invalid CSS.

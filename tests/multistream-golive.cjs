@@ -9,6 +9,7 @@ const path = require('path');
 
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'golive-'));
 process.env.MULTISTREAM_OUT_DIR = OUT;
+test.after(() => fs.rmSync(OUT, { recursive: true, force: true }));
 for (const k of ['ENABLE_TWITCH', 'ENABLE_KICK', 'ENABLE_INSTAGRAM']) process.env[k] = 'false';
 
 const golive = require('../multistream/go-live');

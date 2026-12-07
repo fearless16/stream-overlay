@@ -12,6 +12,10 @@ process.env.MULTISTREAM_TOKEN_FILE = tokenFile;
 process.env.MULTISTREAM_OUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-out-'));
 process.env.TWITCH_CLIENT_ID = 'cid';
 process.env.STREAM_LANGUAGE = 'hi';
+test.after(() => {
+  fs.rmSync(path.dirname(tokenFile), { recursive: true, force: true });
+  fs.rmSync(process.env.MULTISTREAM_OUT_DIR, { recursive: true, force: true });
+});
 fs.writeFileSync(tokenFile, JSON.stringify({
   twitch: { access_token: 'tw-token', refresh_token: 'r', expires_at: Date.now() + 3600e3 },
   kick: { access_token: 'ki-token', refresh_token: 'r', expires_at: Date.now() + 3600e3 },
