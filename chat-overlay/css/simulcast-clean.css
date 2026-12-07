@@ -2,11 +2,12 @@
    Twitch's simulcast rules ban promoting other platforms on stream (banners, QR codes, alerts).
    Level is set on <html data-simulcast="clean|strict"> by chat-overlay/simulcast-clean.js. */
 
-/* clean: hide the YouTube-specific promotion */
-html[data-simulcast] #sub-widget,
+/* clean: hide the YouTube-specific promotion. The subscriber counter chip stays
+   (the streamer wants it on every platform); its full-screen pop-ups do not. */
 html[data-simulcast] #sub-celebrate { display: none !important; }
 
 /* strict: also hide YouTube-sourced chat and YouTube-only events from the shared picture */
+html[data-simulcast="strict"] #sub-widget,
 html[data-simulcast="strict"] #chat-panel,
 html[data-simulcast="strict"] #like-overlay,
 html[data-simulcast="strict"] #member-join-overlay,

@@ -131,8 +131,8 @@ Instead the overlay switches mode while the relay runs:
 | Level | Hidden | Use |
 |---|---|---|
 | `off` | nothing (normal YouTube branding) | YouTube-only streams |
-| `clean` (default) | `youtube.com/@prajjwal` banner text (only `#CricketWithPrajjwal` remains), SUBSCRIBERS goal | simulcast |
-| `strict` | clean + YouTube chat panel, like animation, member-join, new-viewer alert | if Twitch Support says merged chat on screen is not allowed |
+| `clean` (default) | `youtube.com/@prajjwal` banner text (only `#CricketWithPrajjwal` remains), new-subscriber pop-ups (the counter chip stays) | simulcast |
+| `strict` | clean + subscriber counter, YouTube chat panel, like animation, member-join, new-viewer alert | if Twitch Support says merged chat on screen is not allowed |
 
 - Automatic: when OBS starts publishing, `npm run multistream` tells the chat bridge `clean`, waits for it to be delivered, then
   starts the relays about 0.8 s later (verified ordering). When the relays stop it sends `off`. If the chat bridge is unreachable

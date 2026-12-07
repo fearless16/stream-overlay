@@ -96,7 +96,7 @@ test('overlay hides YouTube branding live and restores it', { timeout: 40_000 },
   n.setLevel('clean');
   const clean = await until((s) => s.level === 'clean');
   assert.equal(clean.level, 'clean');
-  assert.equal(clean.subWidget, false, 'subscriber goal must be hidden');
+  assert.equal(clean.subWidget, true, 'subscriber counter stays visible in clean mode');
   assert.doesNotMatch(clean.social, /youtube/i, 'YouTube URL must be gone from the bottom bar');
   assert.match(clean.social, /CricketWithPrajjwal/);
   assert.equal(clean.chatPanel, true, 'clean keeps the chat panel');

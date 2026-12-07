@@ -1,7 +1,7 @@
 /* Chat overlay: platform-neutral ("simulcast clean") mode.
    Classic script sharing globals with the other chat-overlay/*.js files.
-   Levels: 'off' (normal YouTube branding), 'clean' (no YouTube URL / subscriber goal),
-   'strict' (clean + no YouTube chat panel, likes, member joins, new-viewer alerts).
+   Levels: 'off' (normal YouTube branding), 'clean' (no YouTube URL / subscriber pop-ups),
+   'strict' (clean + no subscriber counter, YouTube chat panel, likes, member joins, new-viewer alerts).
    Set by ?clean=1|strict on the URL, or live via the {type:'simulcast', level} socket message
    that multistream/ sends when the Twitch/Kick relay starts and stops. */
 
