@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const config = require('./config');
 const TwitchPlatform = require('./platforms/twitch');
 const KickPlatform = require('./platforms/kick');
@@ -5,6 +7,9 @@ const InstagramPlatform = require('./platforms/instagram');
 const MultistreamServer = require('./server');
 const OverlayNotifier = require('./overlay-notify');
 const { startAutoSync } = require('./sync-metadata');
+
+// Read by multistream/go-live.js to tell whether the relays are sending.
+const STATUS_FILE = path.join(process.env.MULTISTREAM_OUT_DIR || path.join(__dirname, 'out'), 'relay-status.json');
 
 class MultiStreamManager {
   constructor() {
@@ -14,6 +19,8 @@ class MultiStreamManager {
     this.overlay = new OverlayNotifier();
     this._startGen = 0;
     this._stopSync = null;
+    this.feed = false;
+    this._statusTimer = null;
     this.relayOpts = { mode: config.MODE, encoder: config.ENCODER, fps: config.FPS };
 
     this.initializePlatforms();
@@ -98,6 +105,20 @@ class MultiStreamManager {
     this.overlay.setLevel('off');
   }
 
+  /** Snapshot of the feed and every relay, for go-live.js. */
+  status() {
+    return { at: Date.now(), pid: process.pid, feed: this.feed, platforms: this.platforms.map((p) => p.status()) };
+  }
+
+  writeStatus() {
+    try {
+      fs.mkdirSync(path.dirname(STATUS_FILE), { recursive: true });
+      const tmp = `${STATUS_FILE}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.status()));
+      fs.renameSync(tmp, STATUS_FILE);
+    } catch (_) { /* a reader holding the file open only delays the next write */ }
+  }
+
   startAll() {
     console.log("\n=======================================================");
     console.log(" MULTISTREAM MANAGER");
@@ -118,6 +139,7 @@ class MultiStreamManager {
         console.log(`[MultiStream] Stream event received: "${streamPath}" (expected target: "${targetPath}")`);
         if (streamPath === targetPath || (streamPath && targetPath.includes(streamPath)) || (streamPath && streamPath.includes(targetPath))) {
           console.log(`[MultiStream] OBS feed detected! Starting external streams...`);
+          this.feed = true;
           this.startPlatforms();
         } else {
           console.warn(`[MultiStream] Stream path mismatch: received "${streamPath}", expected "${targetPath}"`);
@@ -129,17 +151,23 @@ class MultiStreamManager {
         console.log(`[MultiStream] Stream stop event received: "${streamPath}"`);
         if (streamPath === targetPath || (streamPath && targetPath.includes(streamPath)) || (streamPath && streamPath.includes(targetPath))) {
           console.log(`[MultiStream] OBS feed lost! Stopping external streams...`);
+          this.feed = false;
           this.stopPlatforms();
         }
       }
     );
 
     this.server.start();
+    this.writeStatus();
+    this._statusTimer = setInterval(() => this.writeStatus(), 2000);
   }
 
   /** Stops the relays and tells the overlay to go back to normal before the sockets close. */
   async stopAll() {
+    clearInterval(this._statusTimer);
+    this.feed = false;
     this.stopPlatforms();
+    try { fs.unlinkSync(STATUS_FILE); } catch (_) { /* never written */ }
     if (this.server) {
       this.server.stop();
     }

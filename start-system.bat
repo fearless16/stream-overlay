@@ -7,8 +7,17 @@ echo ===================================================
 echo   Cricket Overlay System Starter
 echo ===================================================
 echo.
-echo Do you want to start Multi-Stream (Twitch/Kick)? (y/n)
-set /p multistream_choice="> "
+rem "start-system.bat all" (used by start-all.bat) skips the question and leaves the
+rem OBS feed to multistream\go-live.js, which start-all.bat runs next.
+set "multistream_choice="
+set "start_all="
+if /i "%~1"=="all" (
+    set "multistream_choice=y"
+    set "start_all=y"
+) else (
+    echo Do you want to start Multi-Stream Twitch/Kick? y/n
+    set /p multistream_choice="> "
+)
 
 echo.
 echo [INFO] Engaging Cyber-Monitor Diagnostics Daemon...
@@ -17,8 +26,10 @@ start "SYSTEM CYBER-MONITOR" cmd /k "node cyber-monitor.js"
 if /i "%multistream_choice%"=="y" (
     echo [INFO] Starting MultiStream Manager...
     start "MultiStream Manager" cmd /k "npm run multistream"
-    echo [INFO] Launching OBS Multistream trigger...
-    start "OBS Multistream Trigger" cmd /c "node start-multistream-obs.js"
+    if not defined start_all (
+        echo [INFO] Launching OBS Multistream trigger...
+        start "OBS Multistream Trigger" cmd /c "node start-multistream-obs.js"
+    )
 )
 
 echo [INFO] Starting Guardians...
@@ -34,8 +45,8 @@ echo   - Score Poller  (live-score-poller.js)
 echo   - Hockey Poller (hockey-score-poller.js, WS 8790)
 echo   - YouTube Sentinel Bot (youtube-bot/bot.js)
 if /i "%multistream_choice%"=="y" (
-    echo   - MultiStream Manager (Twitch, Kick, etc.)
-    echo   - OBS Auto-Start Trigger (Waiting for OBS)
+    echo   - MultiStream Manager ^(Twitch, Kick, etc.^)
+    if not defined start_all echo   - OBS Auto-Start Trigger ^(Waiting for OBS^)
 )
 echo.
 echo  OBS apne shortcut se launch karo (obs64.exe --use-fake-ui-for-media-stream).

@@ -23,6 +23,28 @@ OBS (4K60) --FFmpeg output--> rtmp://127.0.0.1/live/obs  (node-media-server hub,
   1000-8000 kbps, 1080p60 max, H.264 only (no HEVC), 2 s keyframe, 48 kHz stereo (help.kick.com).
   Keep both platforms at the same quality: Twitch requires the Twitch viewer experience not be worse than elsewhere.
 
+### One click: start-all.bat / stop-all.bat
+
+- `start-all.bat` runs `start-system.bat all` (no y/n question, relay included), then `npm run go-live`.
+  `npm run go-live` runs a preflight first:
+  - It checks that ffmpeg/ffprobe are installed, Twitch/Kick are enabled with stream keys, the relay is on port 1935,
+    the chat bridge is up, and the Twitch/Kick logins work.
+  - It reads the OBS recording settings and checks that they send to `rtmp://127.0.0.1:1935/live/obs`.
+  - It starts OBS if it is closed.
+  - It starts the relay feed (OBS recording) and the YouTube stream (OBS Start Streaming).
+  - It waits until every relay reports a bitrate, then asks Twitch/Kick whether the channel shows as live.
+- `stop-all.bat` runs `npm run go-live -- --stop`, then `stop-system.bat`:
+  - It stops the feed and the YouTube stream, then waits for the relays to close (about 30 s, see below)
+    so the overlay returns to its YouTube layout.
+  - `stop-system.bat` then ends every window, including the relay and the monitor.
+- `npm run go-live -- --check` runs the preflight only and starts nothing.
+  `--no-youtube` leaves OBS Start/Stop Streaming alone; `--no-launch` never opens OBS.
+- The relay reports its state in `multistream/out/relay-status.json` every 2 s; go-live reads it.
+- node-media-server keeps a dropped feed open for 30 s in case OBS reconnects. The Twitch/Kick relays therefore end
+  about 30 s after the feed stops, not at once.
+- `OBS_PATH` overrides `C:\Program Files\obs-studio\bin\64bit\obs64.exe`. The OBS WebSocket password is read from
+  OBS's own config, or `OBS_WS_PASSWORD`.
+
 ## 2. Mirror the YouTube title, category and tags
 
 ```powershell
