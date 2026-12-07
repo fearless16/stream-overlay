@@ -3,7 +3,8 @@
    Level is set on <html data-simulcast="clean|strict"> by chat-overlay/simulcast-clean.js. */
 
 /* clean: hide the YouTube-specific promotion */
-html[data-simulcast] #sub-widget { display: none !important; }
+html[data-simulcast] #sub-widget,
+html[data-simulcast] #sub-celebrate { display: none !important; }
 
 /* strict: also hide YouTube-sourced chat and YouTube-only events from the shared picture */
 html[data-simulcast="strict"] #chat-panel,

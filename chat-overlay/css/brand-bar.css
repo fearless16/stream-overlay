@@ -4,8 +4,13 @@
 /* ════════════════════════════════════════
    BRAND BAR
    ════════════════════════════════════════ */
-#brand-bar {
+/* Top-left row: brand bar, then the subscriber counter chip beside it. */
+#top-left {
   position: fixed; top: 16px; left: 24px; z-index: 30;
+  display: flex; align-items: stretch; gap: 12px;
+  pointer-events: none;
+}
+#brand-bar {
   display: flex; align-items: center; gap: 12px;
   background: rgba(8, 6, 16, 0.85);
   backdrop-

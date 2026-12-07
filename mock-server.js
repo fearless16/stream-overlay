@@ -215,6 +215,15 @@ wss.on('connection', (ws, req) => {
 
   // Send initial subscriber state so the widget shows immediately
   sendSubscribers();
+  ws.on('message', raw => {
+    try {
+      const d = JSON.parse(raw.toString());
+      if (d.type !== 'sub-settings') return;
+      if (Number.isInteger(d.goal) && d.goal > 0) mockSubSettings.goal = d.goal;
+      if (typeof d.visible === 'boolean') mockSubSettings.visible = d.visible;
+      sendSubscribers();
+    } catch (_) { /* ignore */ }
+  });
 
   ws.on('close', () => console.log(`[-] Client disconnected (${wss.clients.size} remaining)`));
 });
@@ -277,15 +286,17 @@ function scheduleLike() {
 
 // Subscriber goal widget: step the fake count up toward the 500 target so the
 // overlay count-up animation can be exercised locally.
+// Target/visibility follow the overlay's Controls ('sub-settings'), like the real server.
+const mockSubSettings = { goal: 500, visible: true };
 function sendSubscribers() {
-  const goal = 500;
-  broadcast({ type: 'subscribers', count: subscriberCount, goal, remaining: Math.max(0, goal - subscriberCount) });
+  const { goal, visible } = mockSubSettings;
+  broadcast({ type: 'subscribers', count: subscriberCount, goal, visible, remaining: Math.max(0, goal - subscriberCount) });
 }
 let subscriberCount = 348;
 function scheduleSubscribers() {
   const delay = 20000 + Math.random() * 10000;
   setTimeout(() => {
-    subscriberCount = Math.min(500, subscriberCount + (1 + Math.floor(Math.random() * 3)));
+    subscriberCount = Math.min(mockSubSettings.goal, subscriberCount + (1 + Math.floor(Math.random() * 3)));
     sendSubscribers();
     scheduleSubscribers();
   }, delay);

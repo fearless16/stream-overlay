@@ -31,6 +31,26 @@ function toggleChatDisplay(e) {
   setChatVisible(!chatVisible);
 }
 
+// Subscriber counter: applied here at once, and sent to the server, which saves
+// it and broadcasts it so every open overlay (OBS + admin page) stays in sync.
+function sendSubSettings(patch) {
+  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'sub-settings', ...patch }));
+}
+function applySubGoal(e) {
+  if (e) e.stopPropagation();
+  const goal = parseInt($('subGoalInput').value, 10);
+  if (!(goal > 0)) return;
+  $('subGoalInput').blur();
+  setSubGoal(goal);
+  sendSubSettings({ goal });
+}
+function toggleSubWidget(e) {
+  if (e) e.stopPropagation();
+  const visible = DOM.subWidget.classList.contains('hidden');
+  setSubWidgetVisible(visible);
+  sendSubSettings({ visible });
+}
+
 function popChat(e) {
   e.stopPropagation();
   const name = $('popName').value.trim() || 'Fan';

@@ -599,7 +599,38 @@ function startEngagementPolling() {
 // count-up-to-`SUB_GOAL` animation.
 // ─────────────────────────────────────────────────────────────────────────
 let currentSubscribers = null;   // last known real count (null until first read)
-let currentSubGoal = SUB_GOAL;
+
+// Target + visibility, set from the overlay's Controls panel ('sub-settings'
+// message). Saved so a restart keeps them; SUB_GOAL is only the first default.
+const SUB_SETTINGS_FILE = path.join(__dirname, '.sub_settings.json');
+const subSettings = { goal: SUB_GOAL, visible: true };
+function cleanSubSettings(d) {
+  const out = {};
+  const goal = Number(d && d.goal);
+  if (Number.isInteger(goal) && goal > 0 && goal <= 1e9) out.goal = goal;
+  if (typeof (d && d.visible) === 'boolean') out.visible = d.visible;
+  return out;
+}
+try { Object.assign(subSettings, cleanSubSettings(JSON.parse(fs.readFileSync(SUB_SETTINGS_FILE, 'utf8')))); } catch (_) { /* first run */ }
+
+function subscribersPayload() {
+  return JSON.stringify({
+    type: 'subscribers',
+    count: currentSubscribers,
+    goal: subSettings.goal,
+    visible: subSettings.visible,
+    remaining: currentSubscribers == null ? null : Math.max(0, subSettings.goal - currentSubscribers),
+  });
+}
+
+function updateSubSettings(data) {
+  const next = cleanSubSettings(data);
+  if (!Object.keys(next).length) return;
+  Object.assign(subSettings, next);
+  fs.writeFile(SUB_SETTINGS_FILE, JSON.stringify(subSettings), err => { if (err) console.error('[Subscribers] save failed:', err.message); });
+  broadcastSubscribers();
+  console.log(`[Subscribers] goal ${subSettings.goal}, ${subSettings.visible ? 'shown' : 'hidden'}`);
+}
 
 // Quota + rate guard: the Data API costs 1 unit/call (10k/day free). Bring the
 // poll interval down only when a poll actually succeeds; on failure we back off
@@ -608,12 +639,7 @@ let lastSubApiCall = 0;
 let subBackoffMs = 0;
 
 function broadcastSubscribers() {
-  const payload = JSON.stringify({
-    type: 'subscribers',
-    count: currentSubscribers,
-    goal: currentSubGoal,
-    remaining: currentSubscribers == null ? null : Math.max(0, currentSubGoal - currentSubscribers),
-  });
+  const payload = subscribersPayload();
   wss.clients.forEach(client => {
     if (client.readyState === WebSocket.OPEN) client.send(payload);
   });
@@ -654,7 +680,7 @@ async function updateSubscribers() {
   if (count !== null && count !== currentSubscribers) {
     currentSubscribers = count;
     broadcastSubscribers();
-    console.log(`[Subscribers] ${count} (goal ${currentSubGoal})`);
+    console.log(`[Subscribers] ${count} (goal ${subSettings.goal})`);
   }
 }
 
@@ -778,7 +804,7 @@ async function connectOBS() {
     if (simulcastLevel !== 'off') ws.send(JSON.stringify({ type: 'simulcast', level: simulcastLevel }));
      ws.send(JSON.stringify({ type: 'connected', message: 'YouTube Chat Bridge ready', fake: false, mode: MODE }));
     ws.send(JSON.stringify({ type: 'viewers', count: currentViewers }));
-    ws.send(JSON.stringify({ type: 'subscribers', count: currentSubscribers, goal: currentSubGoal, remaining: currentSubscribers == null ? null : Math.max(0, currentSubGoal - currentSubscribers) }));
+    ws.send(subscribersPayload());
     const replay = messageHistory.slice(-200);
     if (replay.length > 0) {
       replay.forEach((msg, i) => {
@@ -794,6 +820,7 @@ async function connectOBS() {
         if (portrait && raw.length <= 32_768 && ['portrait-comment', 'portrait-hide-comment'].includes(data.type)) {
           portrait.ingest(request.socket.remoteAddress, data);
         }
+        if (data.type === 'sub-settings') updateSubSettings(data);
         if (data.type === 'simulcast') {
           simulcastLevel = ['clean', 'strict'].includes(data.level) ? data.level : 'off';
           data.level = simulcastLevel;

@@ -16,3 +16,4 @@ data/
 # OAuth tokens for Twitch/Kick metadata sync
 multistream/.tokens.json
 multistream/out/
+.sub_settings.json

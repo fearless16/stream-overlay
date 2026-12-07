@@ -87,6 +87,17 @@
 
 
 
+<!-- Full-screen subscriber celebration: new subscriber (default) or goal reached (.goal) -->
+<div id="sub-celebrate" aria-hidden="true">
+  <div class="sbc-confetti" id="sbc-confetti"></div>
+  <div class="sbc-content">
+    <div class="sbc-kicker" id="sbc-kicker">NEW SUBSCRIBER!</div>
+    <div class="sbc-big" id="sbc-big">+1</div>
+    <div class="sbc-sub" id="sbc-sub">SUBSCRIBERS</div>
+  </div>
+</div>
+
+<div id="top-left">
 <div id="brand-bar">
   <div id="brand-logo">CP</div>
   <div id="brand-info">
@@ -103,21 +114,21 @@
   </div>
 </div>
 
-<div id="right-panel">
-  <div id="sub-widget">
-    <span class="sw-burst"></span>
-    <div class="sw-top">
-      <span class="sw-count" id="subCount" data-raw="">—</span>
-      <span class="sw-slash">/</span>
-      <span class="sw-goal" id="subGoal">600</span>
-    </div>
-    <div class="sw-bar"><i id="subBarFill"></i></div>
-    <div class="sw-bottom">
-      <span class="sw-label">SUBSCRIBERS</span>
-      <span class="sw-remain" id="subRemain">checking…</span>
-    </div>
+<div id="sub-widget">
+  <div class="sw-top">
+    <span class="sw-count" id="subCount" data-raw="">—</span>
+    <span class="sw-slash">/</span>
+    <span class="sw-goal" id="subGoal">600</span>
+    <span class="sw-label">SUBSCRIBERS</span>
   </div>
+  <div class="sw-bottom">
+    <div class="sw-bar"><i id="subBarFill"></i></div>
+    <span class="sw-remain" id="subRemain">checking…</span>
+  </div>
+</div>
+</div>
 
+<div id="right-panel">
   <div id="chat-panel">
     <div class="chat-hdr">
       <span class="title"><span class="live-dot"></span>Live Chat</span>
@@ -196,6 +207,15 @@
       <div class="ctrl-fields">
         <span style="color:var(--text2);font-size: 14px;font-weight:600;">Show or hide chat widget on stream</span>
         <button class="ctrl-btn blue" onclick="toggleChatDisplay(event)" id="chatToggleBtn">Hide Chat</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-label">Subscriber Counter</div>
+      <div class="ctrl-fields">
+        <input type="number" id="subGoalInput" class="w-sm" min="1" step="1" placeholder="Target">
+        <button class="ctrl-btn" onclick="applySubGoal(event)">Set Target</button>
+        <button class="ctrl-btn blue" onclick="toggleSubWidget(event)" id="subToggleBtn">Hide Counter</button>
       </div>
     </div>
 

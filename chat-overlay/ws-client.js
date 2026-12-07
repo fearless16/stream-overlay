@@ -51,7 +51,7 @@ function connectWS() {
         } else if (d.type === 'viewers') {
           setViewerCount(d.count);
         } else if (d.type === 'subscribers') {
-          setSubscriberCount(d.count, d.goal);
+          setSubscriberCount(d.count, d.goal, d.visible);
         } else if (d.type === 'simulcast') {
           // Sent by multistream/ while the feed is also going to Twitch/Kick.
           window.SimulcastClean?.set(d.level);

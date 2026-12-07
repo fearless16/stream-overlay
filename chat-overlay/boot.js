@@ -28,6 +28,9 @@ document.addEventListener('keydown', e => {
 $('popMsg').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); popChat(e); }
 });
+$('subGoalInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); applySubGoal(e); }
+});
 
 window.addEventListener('storage', e => {
   try {
