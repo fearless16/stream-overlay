@@ -91,7 +91,7 @@ function triggerLikeAnimation(name, count, fromStage = false) {
     const cx = W / 2, cy = H / 2;
     const colors = ['#ff2d55','#ff6b6b','#ff9f43','#ffd93d','#00d4ff','#4d96ff','#ff6bff','#fff','#ff1744','#a29bfe'];
     // Wave 1: burst outward
-    const N = 100;
+    const N = 150; // 1.5x of the original 100
     const parts = new Array(N);
     for (let i = 0; i < N; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -112,7 +112,7 @@ function triggerLikeAnimation(name, count, fromStage = false) {
       };
     }
     // Wave 2: secondary burst after 0.3s
-    const N2 = 40;
+    const N2 = 60; // 1.5x of the original 40
     const parts2 = new Array(N2);
     for (let i = 0; i < N2; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -148,7 +148,7 @@ function triggerLikeAnimation(name, count, fromStage = false) {
       // Spawn confetti wave at 0.8s
       if (!confettiSpawned && elapsed > 0.8) {
         confettiSpawned = true;
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 45; i++) { // 1.5x of the original 30
           const life = 2.5 + Math.random() * 1.5;
           allParts.push({
             x: Math.random() * W,
@@ -197,7 +197,7 @@ function triggerLikeAnimation(name, count, fromStage = false) {
   }
 
   // Spawn DOM particles
-  spawnLikeParticles(30);
+  spawnLikeParticles(45); // 1.5x of the original 30
 
   // Auto-dismiss
   likeAnimTimer = setTimeout(() => {
