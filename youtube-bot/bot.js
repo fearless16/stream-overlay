@@ -218,14 +218,13 @@ async function fetchLLMGreeting(llmPrompt) {
     const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout for local LLMs
 
     const apiUrl = process.env.LLM_API_URL || 'http://127.0.0.1:8080/v1/chat/completions';
-    const apiModel = process.env.LLM_MODEL || 'qwen3-0.6b';
+    const apiModel = process.env.LLM_MODEL || 'gemma-4-e2b';
 
     console.log(`[BOT] Fetching LLM greeting from ${apiUrl} for ${apiModel}...`);
     const systemPrompt = [
       'You are the live-chat host of a Hindi cricket stream. You greet one viewer at a time with a single short line.',
       'HOW TO WRITE:',
-      '- Think first, briefly, about a fresh opener. Do not print your thinking.',
-      '- Then output ONLY the final greeting line. No quotes, no label, no explanation.',
+      '- Output ONLY the greeting line. No quotes, no label, no explanation.',
       '- Roman Hinglish only: Latin letters with Hindi words typed in English. Never Devanagari.',
       '- One sentence, 4 to 10 words. Never write the viewer\'s name or handle, it is added for you.',
       '- Never start with \'Aaj\', \'Aao\' or \'Swagat\'.',
@@ -248,16 +247,20 @@ async function fetchLLMGreeting(llmPrompt) {
         temperature: 0.95,
         top_p: 0.95,
         min_p: 0.05,
-        repetition_penalty: 1.15,
-        max_tokens: 400,
-        chat_template_kwargs: { enable_thinking: true }
+        repeat_penalty: 1.15, // llama.cpp's name for it; "repetition_penalty" is ignored
+        max_tokens: 60,
+        // Thinking can add seconds per greeting, too slow for live chat
+        chat_template_kwargs: { enable_thinking: false }
       }),
       signal: controller.signal
     });
 
     clearTimeout(timeoutId);
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn(`[LLM WARN] LLM server returned HTTP ${response.status}. Falling back to static greetings.`);
+      return null;
+    }
     const data = await response.json();
     if (data && data.choices && data.choices[0] && data.choices[0].message) {
         let reply = data.choices[0].message.content.trim();
@@ -271,12 +274,14 @@ async function fetchLLMGreeting(llmPrompt) {
     }
     return null;
   } catch (error) {
-    console.warn("[LLM WARN] Falling back to static greetings:", error.message);
+    // fetch only says "fetch failed"; the cause code (e.g. ECONNREFUSED) says why
+    const cause = error.cause?.code ? ` (${error.cause.code} - is youtube-bot\\start-llm-server.bat running?)` : '';
+    console.warn(`[LLM WARN] Falling back to static greetings: ${error.message}${cause}`);
     return null;
   }
 }
 
-// Rotating style directives. A 0.6B model cannot reliably self-vary, so we hand it a
+// Rotating style directives. A small model cannot reliably self-vary, so we hand it a
 // different creative direction for each greeting instead of always asking for the same thing.
 const STYLE_DIRECTIVES = [
   'Open with a one-time crack joke about how late they are.',
@@ -324,7 +329,7 @@ const EXAMPLE_SIGNATURES = GREETING_EXAMPLES.map(e =>
   e.toLowerCase().replace(/[^a-zऀ-ॿ ]/g, '').replace(/\s+/g, ' ').trim()
 );
 
-// A 0.6B model often parrots the instruction or repeats its last opening.
+// A small model can parrot the instruction or repeat its last opening.
 // We reject those replies and retry once with a different creative direction.
 const INSTRUCTION_LEAKS = [
   'new to this chat', 'never been here', 'do not reuse', 'wording from this instruction',

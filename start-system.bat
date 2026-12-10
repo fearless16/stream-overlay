@@ -36,6 +36,7 @@ echo [INFO] Starting Guardians...
 start "Chat Server (guardian.js)" cmd /k "node guardian.js"
 start "Score Poller (guardian-score.js)" cmd /k "node guardian-score.js"
 start "Hockey Poller (hockey-guardian.js)" cmd /k "node hockey-guardian.js"
+start "Greeting LLM (Gemma 4 E2B)" cmd /c youtube-bot\start-llm-server.bat
 start "YouTube Sentinel Bot" cmd /k "node youtube-bot\bot.js"
 
 echo.
@@ -44,6 +45,7 @@ echo   - Chat Server   (yt-chat-server.js,  WS 8765/8766)
 echo   - Score Poller  (live-score-poller.js)
 echo   - Hockey Poller (hockey-score-poller.js, WS 8790)
 echo   - YouTube Sentinel Bot (youtube-bot/bot.js)
+echo   - Greeting LLM  (Gemma 4 E2B, port 8080)
 if /i "%multistream_choice%"=="y" (
     echo   - MultiStream Manager ^(Twitch, Kick, etc.^)
     if not defined start_all echo   - OBS Auto-Start Trigger ^(Waiting for OBS^)

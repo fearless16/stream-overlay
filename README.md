@@ -8,7 +8,7 @@ overlay as a Browser Source.
 
 | File | What it does |
 |------|--------------|
-| `start-system.bat` | Starts the chat server, score/hockey pollers, cyber-monitor and the YouTube bot, each in its own window. Asks whether to also start the Twitch/Kick relay. |
+| `start-system.bat` | Starts the chat server, score/hockey pollers, cyber-monitor, the YouTube bot and its local LLM (Gemma 4 E2B on port 8080), each in its own window. Asks whether to also start the Twitch/Kick relay. |
 | `stop-system.bat` | Stops everything `start-system.bat` started. |
 | `start-all.bat` | One click: `start-system.bat` with the relay, then `npm run go-live` (opens OBS if needed, checks setup, starts the feed, waits until Twitch/Kick are live). |
 | `stop-all.bat` | One click: `npm run go-live -- --stop`, then `stop-system.bat`. |
