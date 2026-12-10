@@ -2,10 +2,21 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const WebSocket = require('ws');
 const fs = require('fs');
 const path = require('path');
+const { createGreeter } = require('./greeter.js');
 
-const GLOBAL_USERS_FILE = path.join(__dirname, 'global-users.json');
-const SESSION_USERS_FILE = path.join(__dirname, 'session-users.json');
+// BOT_DATA_DIR and BOT_DRY_RUN let a test run without touching real data or posting to YouTube.
+const DATA_DIR = process.env.BOT_DATA_DIR || __dirname;
+const DRY_RUN = process.env.BOT_DRY_RUN === '1';
+const GLOBAL_USERS_FILE = path.join(DATA_DIR, 'global-users.json');
+const SESSION_USERS_FILE = path.join(DATA_DIR, 'session-users.json');
+const RECENT_FILE = path.join(DATA_DIR, 'recent-greetings.json');
+const STATUS_FILE = path.join(DATA_DIR, 'bot-status.json');
 const GREETINGS_FILE = path.join(__dirname, 'greetings.json');
+// The host's own channel: never greet ourselves
+const OWN_CHANNEL_ID = (process.env.CHANNEL_ID || 'UCQtCMKPc41MHd7hujVuGm5g').trim();
+
+const LLM_API_URL = process.env.LLM_API_URL || 'http://127.0.0.1:8080/v1/chat/completions';
+const LLM_MODEL = process.env.LLM_MODEL || 'gemma-4-e2b';
 
 // --- State and Config ---
 const botStartTime = Date.now();
@@ -13,12 +24,17 @@ const LATE_THRESHOLD_MS = 30 * 60 * 1000; // 30 mins
 let globalUsers = [];
 let sessionUsers = new Set();
 let greetingsConfig = {};
+let recentGreetings = [];
 
 // Clear session users on startup (per-stream tracking)
 fs.writeFileSync(SESSION_USERS_FILE, '[]');
 
 try { globalUsers = JSON.parse(fs.readFileSync(GLOBAL_USERS_FILE, 'utf8')); } catch (e) {}
-try { greetingsConfig = JSON.parse(fs.readFileSync(GREETINGS_FILE, 'utf8')); } catch (e) {}
+try { greetingsConfig = JSON.parse(fs.readFileSync(GREETINGS_FILE, 'utf8')); } catch (e) { console.error('[BOT] greetings.json is broken:', e.message); }
+try { recentGreetings = JSON.parse(fs.readFileSync(RECENT_FILE, 'utf8')); } catch (e) {}
+
+// Remembered across streams, so tonight does not repeat last night's lines
+const greeter = createGreeter({ apiUrl: LLM_API_URL, model: LLM_MODEL, config: greetingsConfig, history: recentGreetings });
 
 function saveGlobalUsers() { fs.writeFileSync(GLOBAL_USERS_FILE, JSON.stringify(globalUsers, null, 2)); }
 function saveSessionUsers() { fs.writeFileSync(SESSION_USERS_FILE, JSON.stringify([...sessionUsers], null, 2)); }
@@ -118,9 +134,18 @@ async function initInnerTubeSender() {
   }
 }
 
+const canSend = () => Boolean(innertubeApiKey && innertubeContext && sendMessageParams);
+let lastSenderRetry = 0;
+
 async function sendYouTubeMessage(text) {
   console.log(`[BOT REPLIES] -> ${text}`);
-  if (!innertubeApiKey || !innertubeContext || !sendMessageParams) {
+  if (DRY_RUN) return;
+  // The bot is often started before the stream is live, so try to set up again
+  if (!canSend() && authCookies && Date.now() - lastSenderRetry > 30000) {
+    lastSenderRetry = Date.now();
+    await initInnerTubeSender();
+  }
+  if (!canSend()) {
     console.warn('[BOT] Cannot send: InnerTube config missing. (Waiting for cookies/stream)');
     return;
   }
@@ -177,6 +202,7 @@ function connect() {
       const name = msg.name;
       const userId = msg.authorChannelId || name; // Fallback to name if ID is somehow missing
       if (!name) return;
+      if (userId === OWN_CHANNEL_ID && msg.text !== '!testgreet') return;
 
       if (sessionUsers.has(userId) && msg.text !== '!testgreet') return; // Already greeted this stream
 
@@ -199,9 +225,7 @@ function connect() {
         triggerObsAlert(name);
       }
 
-      console.log(`[BOT] Triggering greeting flow for ${name}...`);
-      // Generate text greeting
-      generateGreeting(name, userId, isCompletelyNew);
+      enqueueGreeting({ name, userId, message: msg.text, isNew: isCompletelyNew });
     } catch (err) {
       console.error('[BOT] Websocket parse error:', err);
     }
@@ -211,280 +235,70 @@ function connect() {
   ws.on('error', () => { /* ignore */ });
 }
 
-// --- Greeting Logic ---
-async function fetchLLMGreeting(llmPrompt) {
+// --- Greeting Queue ---
+// One at a time, with a human-sized pause: a wall of instant replies looks like a bot.
+const REPLY_DELAY_MS = Number(process.env.BOT_REPLY_DELAY_MS ?? 3000);
+const MAX_WAIT_MS = 2 * 60 * 1000; // a greeting later than this is just odd
+const queue = [];
+let busy = false;
+const stats = { ai: 0, backup: 0, last: null };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function enqueueGreeting(viewer) {
+  queue.push({ ...viewer, queuedAt: Date.now() });
+  drainQueue();
+}
+
+async function modelHealthy() {
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout for local LLMs
-
-    const apiUrl = process.env.LLM_API_URL || 'http://127.0.0.1:8080/v1/chat/completions';
-    const apiModel = process.env.LLM_MODEL || 'gemma-4-e2b';
-
-    console.log(`[BOT] Fetching LLM greeting from ${apiUrl} for ${apiModel}...`);
-    const systemPrompt = [
-      'You are the live-chat host of a Hindi cricket stream. You greet one viewer at a time with a single short line.',
-      'HOW TO WRITE:',
-      '- Output ONLY the greeting line. No quotes, no label, no explanation.',
-      '- Roman Hinglish only: Latin letters with Hindi words typed in English. Never Devanagari.',
-      '- One sentence, 4 to 10 words. Never write the viewer\'s name or handle, it is added for you.',
-      '- Never start with \'Aaj\', \'Aao\' or \'Swagat\'.',
-      '- The instruction under Mood tells you the direction. Follow it.',
-      '- Take the ENERGY of the examples, never their exact words. A copy is rejected.',
-      '- Finish with 1 to 3 emojis.',
-      'EXAMPLES:',
-      ...GREETING_EXAMPLES.map(e => '- ' + e)
-    ].join('\n');
-
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: apiModel,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: llmPrompt }
-        ],
-        temperature: 0.95,
-        top_p: 0.95,
-        min_p: 0.05,
-        repeat_penalty: 1.15, // llama.cpp's name for it; "repetition_penalty" is ignored
-        max_tokens: 60,
-        // Thinking can add seconds per greeting, too slow for live chat
-        chat_template_kwargs: { enable_thinking: false }
-      }),
-      signal: controller.signal
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      console.warn(`[LLM WARN] LLM server returned HTTP ${response.status}. Falling back to static greetings.`);
-      return null;
-    }
-    const data = await response.json();
-    if (data && data.choices && data.choices[0] && data.choices[0].message) {
-        let reply = data.choices[0].message.content.trim();
-        // Remove <think>...</think> block if present, even if malformed/unclosed at the end
-        reply = reply.replace(/<think>[\s\S]*?(<\/think>|$)\n*/gi, '').trim();
-        reply = reply.replace(/^["']|["']$/g, '');
-        // Chat must be a single short line
-        reply = reply.replace(/\s+/g, ' ').trim();
-        if (reply.length > 180) reply = reply.slice(0, 180).trim() + '…';
-        return reply;
-    }
-    return null;
-  } catch (error) {
-    // fetch only says "fetch failed"; the cause code (e.g. ECONNREFUSED) says why
-    const cause = error.cause?.code ? ` (${error.cause.code} - is youtube-bot\\start-llm-server.bat running?)` : '';
-    console.warn(`[LLM WARN] Falling back to static greetings: ${error.message}${cause}`);
-    return null;
-  }
+    const res = await fetch(new URL('/health', LLM_API_URL), { signal: AbortSignal.timeout(2000) });
+    return res.ok;
+  } catch (e) { return false; }
 }
 
-// Rotating style directives. A small model cannot reliably self-vary, so we hand it a
-// different creative direction for each greeting instead of always asking for the same thing.
-const STYLE_DIRECTIVES = [
-  'Open with a one-time crack joke about how late they are.',
-  'Open by hyping them up as if they are a star batsman.',
-  'Open with a question about which team they support.',
-  'Open by teasing them for not subscribing yet.',
-  'Open by referencing the tension of a live match.',
-  'Open by welcoming them in the style of a stadium announcement.',
-  'Open with a playful Hinglish compliment.',
-  'Open by asking them to predict the next ball.',
-  'Open by comparing them to a famous cricketer.',
-  'Open with a dramatic filmi-style declaration.'
-];
-
-let styleIndex = 0;
-function nextStyleDirective() {
-  const d = STYLE_DIRECTIVES[styleIndex % STYLE_DIRECTIVES.length];
-  styleIndex++;
-  return d;
+// Right after start-up the model is still loading. Give it a minute before using backup lines.
+async function waitForModelAtStartup() {
+  while (Date.now() - botStartTime < 60000 && !(await modelHealthy())) await sleep(2000);
 }
 
-// Few-shot bank. Single source of truth: rendered into the system prompt AND used by
-// isBadGreeting() to reject replies the model copied word-for-word from an example.
-const GREETING_EXAMPLES = [
-  'Baarish ho rahi, par batting garam! 🏏',
-  'Chai khatam ho gayi, comments bhi? ☕',
-  'Autograph milega, pehle form bharo! 📝',
-  'Comment army, namaste! 🙏',
-  'Bowling attack aa gaya, dhyaan se! 🎯',
-  'Six maaroge toh chai meri! 💥',
-  'Stands bhar gaye, dil bhar gaya! 🏟️',
-  'Pitch report sun liya kya? 📊',
-  'Ropes ke paar se sochna, deep field hai! 😄',
-  'Signal slow hai, ball tez hai! 📡',
-  'Century ka intezaar ho raha hai! 🏏',
-  'Over ki ginti shuru, ghabrao mat! ⏱️',
-  'Boundary pe khade ho, darne ka waqt nahi! 😎',
-  'Spiner daal raha hai, dhyaan! 🌀',
-  'Nayi innings, bilkul naya josh! 🔥',
-  'Dew on grass, action on screen! 🌱'
-];
-
-// Emoji/punctuation-free signature used for verbatim-copy detection.
-const EXAMPLE_SIGNATURES = GREETING_EXAMPLES.map(e =>
-  e.toLowerCase().replace(/[^a-zऀ-ॿ ]/g, '').replace(/\s+/g, ' ').trim()
-);
-
-// A small model can parrot the instruction or repeat its last opening.
-// We reject those replies and retry once with a different creative direction.
-const INSTRUCTION_LEAKS = [
-  'new to this chat', 'never been here', 'do not reuse', 'wording from this instruction',
-  'write only the greeting', 'mood for this message', 'the instruction tells you',
-  'they are new', 'they have watched', 'subscribe now', 'make them want'
-];
-const recentOpeners = [];
-const recentFallbacks = [];
-
-function openerOf(text) {
-  return String(text).toLowerCase().replace(/[^a-zऀ-ॿ ]/g, '').trim().split(/\s+/).slice(0, 2).join(' ');
-}
-
-// Sanitise a YouTube handle for display: strip @, remove junk, clamp length.
-function sanitizeHandle(name) {
-  return String(name || '').replace(/^@+/, '').replace(/[^\wऀ-ॿ .-]/g, '').trim().slice(0, 24) || 'friend';
-}
-
-// Strips any handle/name the model invented, leaving only the greeting words.
-// Validation runs on THIS body (before the real handle is added), otherwise the
-// "@handle" prefix would defeat the banned-opener and copied-example checks.
-function cleanBody(text, name) {
-  const handle = sanitizeHandle(name);
-  let body = String(text || '').trim();
-  body = body.replace(/^@[\wऀ-ॿ.-]+\s*/u, '');
-  const esc = handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  body = body.replace(new RegExp(`@?${esc}\\b`, 'i'), '');
-  return body.replace(/^[\s,!.:;-]+/, '').trim();
-}
-
-// Guarantees every outgoing greeting starts with the recipient's @handle exactly once.
-function buildGreeting(name, body) {
-  const handle = sanitizeHandle(name);
-  let text = String(body || '').trim().replace(/^@[\wऀ-ॿ.-]+\s*/u, '');
-  const esc = handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  text = text.replace(new RegExp(`@?${esc}\\b`, 'i'), '');
-  text = text.replace(/[\s,!.:;-]+/g, ' ').trim();
-  if (!text) text = 'welcome to the stream!';
-  text = text.charAt(0).toUpperCase() + text.slice(1);
-  return `@${handle} ${text}`;
-}
-
-function isBadGreeting(text) {
-  if (!text || text.length < 6) return 'empty';
-  const low = text.toLowerCase();
-  if (/[ऀ-ॿ؀-ۿ一-鿿぀-ヿ]/.test(text)) return 'non-latin-script';
-  if (INSTRUCTION_LEAKS.some(l => low.includes(l))) return 'instruction-leak';
-  if (/as an ai|\bi\b|i'?ll|think:|instruction/.test(low)) return 'ai-leak';
-  if (/^(aaj|swagat|aao)\b/.test(low)) return 'banned-opener';
-  if (text.split(/\s+/).filter(Boolean).length < 4) return 'too-short';
-  const sig = low.replace(/[^a-zऀ-ॿ ]/g, '').replace(/\s+/g, ' ').trim();
-  if (EXAMPLE_SIGNATURES.includes(sig)) return 'copied-example';
-  const op = openerOf(text);
-  if (recentOpeners.includes(op)) return 'repeated-opener';
-  if (text.split(/\s+/).length > 16) return 'too-long';
-  return null;
-}
-
-async function generateGreeting(name, userId, isCompletelyNew) {
-  console.log(`[BOT] generateGreeting called for ${name}`);
-  const timeElapsed = Date.now() - botStartTime;
-  const isLate = timeElapsed > LATE_THRESHOLD_MS;
-
-  // 1. Specific mapping
-  let specificConfig = null;
-  if (Array.isArray(greetingsConfig.specific_users)) {
-    for (const userConfig of greetingsConfig.specific_users) {
-      if (userConfig.channelId && userConfig.channelId === userId) {
-        specificConfig = userConfig;
-        break;
+async function drainQueue() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const viewer = queue.shift();
+    try {
+      if (Date.now() - viewer.queuedAt > MAX_WAIT_MS) {
+        console.log(`[BOT] Skipping ${viewer.name}, too late to greet now.`);
+        continue;
       }
-      if (!specificConfig && userConfig.matchNames && userConfig.matchNames.some(alias => name.toLowerCase().includes(alias.toLowerCase()))) {
-        specificConfig = userConfig;
-        break;
-      }
+      await waitForModelAtStartup();
+      const isLate = Date.now() - botStartTime > LATE_THRESHOLD_MS;
+      const result = await greeter.greet({ ...viewer, isLate });
+      stats[result.source]++;
+      stats.last = { text: result.text, source: result.source, reason: result.reason, at: Date.now() };
+      console.log(result.source === 'ai'
+        ? `[BOT] AI greeting (${stats.ai} AI / ${stats.backup} backup)`
+        : `[BOT] BACKUP line used, ${result.reason} (${stats.ai} AI / ${stats.backup} backup)`);
+      fs.writeFileSync(RECENT_FILE, JSON.stringify(greeter.history));
+      writeStatus();
+      await sleep(REPLY_DELAY_MS * (0.6 + Math.random() * 0.8));
+      await sendYouTubeMessage(result.text);
+    } catch (err) {
+      console.error('[BOT] Greeting failed:', err.message);
     }
   }
+  busy = false;
+}
 
-  // 2. Try LLM first, with up to 3 attempts if the reply is unusable
-  const shortName = sanitizeHandle(name);
-
-  const buildContext = () => {
-    if (specificConfig) {
-      return isLate ? 'They just arrived late.' : 'They are a VIP.';
-    } else if (isCompletelyNew) {
-      return 'First time here.';
-    } else {
-      return 'Back again.';
-    }
-  };
-
-  let finalReply = null;
-  let usedDirective = null;
-
-  for (let attempt = 0; attempt < 3 && !finalReply; attempt++) {
-    const directive = nextStyleDirective();
-    usedDirective = directive;
-    const llmPrompt = `${directive} ${buildContext()} Write only the greeting words.`;
-
-    const llmGreeting = await fetchLLMGreeting(llmPrompt);
-
-    if (llmGreeting && llmGreeting.length > 5) {
-      const body = cleanBody(llmGreeting, shortName) || llmGreeting;
-      // Validate the bare body so the @handle prefix cannot mask a banned opener,
-      // a copied example or a repeat.
-      const bad = isBadGreeting(body);
-      if (!bad) {
-        const candidate = buildGreeting(shortName, body);
-        recentOpeners.push(openerOf(body));
-        if (recentOpeners.length > 25) recentOpeners.shift();
-        finalReply = candidate;
-        console.log(`[BOT] LLM returned greeting: ${finalReply}`);
-      } else {
-        console.warn(`[LLM WARN] Rejected greeting (${bad}): ${body}`);
-      }
-    }
-  }
-
-  if (finalReply) {
-    sendYouTubeMessage(finalReply);
-    return;
-  }
-  
-  console.log(`[BOT] LLM produced no usable greeting after 3 attempts. Falling back to static logic for ${name}`);
-
-  // 3. Fallback to existing static logic (handle is still guaranteed)
-  if (specificConfig) {
-    let reply = "";
-    if (isLate && specificConfig.late) {
-      reply = specificConfig.late;
-    } else if (specificConfig.early) {
-      reply = specificConfig.early;
-    } else if (specificConfig.anytime) {
-      reply = specificConfig.anytime;
-    }
-    if (reply) sendYouTubeMessage(buildGreeting(shortName, reply.replace(/\{name\}/g, '')));
-    return;
-  }
-
-  let templates = [];
-  if (isCompletelyNew && greetingsConfig.generic_new_user) {
-    templates = greetingsConfig.generic_new_user;
-  } else if (!isCompletelyNew && greetingsConfig.generic_returning_user) {
-    templates = greetingsConfig.generic_returning_user;
-  }
-
-  if (templates.length > 0) {
-    // Never hand two consecutive viewers the same fallback line.
-    const fresh = templates.filter(t => !recentFallbacks.includes(openerOf(t)));
-    const pool = fresh.length > 0 ? fresh : templates;
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
-    recentFallbacks.push(openerOf(chosen));
-    if (recentFallbacks.length > templates.length) recentFallbacks.shift();
-    sendYouTubeMessage(buildGreeting(shortName, chosen.replace(/\{name\}/g, '')));
-  }
+// Read by the Stream Check dashboard
+function writeStatus() {
+  try {
+    fs.writeFileSync(STATUS_FILE, JSON.stringify({
+      startedAt: botStartTime, updatedAt: Date.now(),
+      ai: stats.ai, backup: stats.backup, last: stats.last,
+      canSend: canSend(), dryRun: DRY_RUN,
+    }));
+  } catch (e) {}
 }
 
 // --- OBS Alert ---
@@ -496,4 +310,9 @@ function triggerObsAlert(name) {
 }
 
 // Boot up
-initInnerTubeSender().then(connect);
+writeStatus();
+setInterval(writeStatus, 5000);
+modelHealthy().then(ok => console.log(ok
+  ? '[BOT] AI model is ready.'
+  : '[BOT] AI model is not answering yet. If this stays, run youtube-bot\\start-llm-server.bat'));
+(DRY_RUN ? Promise.resolve() : initInnerTubeSender()).then(connect);

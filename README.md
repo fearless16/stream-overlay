@@ -8,13 +8,31 @@ overlay as a Browser Source.
 
 | File | What it does |
 |------|--------------|
-| `start-system.bat` | Starts the chat server, score/hockey pollers, cyber-monitor, the YouTube bot and its local LLM (Gemma 4 E2B on port 8080), each in its own window. Asks whether to also start the Twitch/Kick relay. |
+| `start-system.bat` | Starts the chat server, score/hockey pollers, Stream Check, the YouTube bot and its local LLM (Gemma 4 E2B on port 8080), each in its own window. Asks whether to also start the Twitch/Kick relay. |
 | `stop-system.bat` | Stops everything `start-system.bat` started. |
 | `start-all.bat` | One click: `start-system.bat` with the relay, then `npm run go-live` (opens OBS if needed, checks setup, starts the feed, waits until Twitch/Kick are live). |
 | `stop-all.bat` | One click: `npm run go-live -- --stop`, then `stop-system.bat`. |
 | `start-dual.bat` | Horizontal + portrait (dual-format) daily start. See `docs/obs-dual-format-plan.md`. |
 
 Twitch/Kick simulcast setup and troubleshooting: `docs/multistream-growth.md`.
+
+## Stream Check
+
+`npm run monitor` (also started by `start-system.bat`) opens http://127.0.0.1:8769, a
+page to look at before and during a stream:
+
+- **Microphone**: live level from OBS. Green only when sound is actually arriving.
+- **Camera**: preview from OBS, and a warning if the picture is black or frozen.
+- **Chat bot**: whether the AI model really answers, and how many greetings were AI or backup lines.
+- **OBS stream** and **This PC**: dropped frames, bitrate, CPU, memory, disk, internet.
+
+OBS must be open with its WebSocket server on. Set `DIAG_MIC_NAME` in `.env` to the mic you expect.
+
+## Chat greetings
+
+`youtube-bot/greeter.js` has the local model reply to each viewer's first message, and
+rejects replies that repeat earlier ones. Regulars and their nicknames (`callThem`) are in
+`youtube-bot/greetings.json`, along with the backup lines used when the model is off.
 
 ## Real-mode setup
 
@@ -42,6 +60,7 @@ live-score-poller.js         - cricket score from Cricbuzz/Crex (guardian-score.
 hockey-score-poller.js       - hockey score (hockey-guardian.js keeps it running)
 mock-server.js               - fake feed for testing
 youtube-bot/                 - chat bot (greetings via local LLM)
+cyber-monitor.js             - Stream Check server (page: stream-check.html)
 multistream/                 - Twitch/Kick relay, title sync and go-live
 dual-format/                 - portrait/dual-format tools
 money-fx/, sticker-fx/       - super chat and sticker effects

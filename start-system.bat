@@ -20,8 +20,8 @@ if /i "%~1"=="all" (
 )
 
 echo.
-echo [INFO] Engaging Cyber-Monitor Diagnostics Daemon...
-start "SYSTEM CYBER-MONITOR" cmd /k "node cyber-monitor.js"
+echo [INFO] Opening Stream Check (mic, camera, OBS, chat bot) at http://127.0.0.1:8769 ...
+start "Stream Check" cmd /k "node cyber-monitor.js"
 
 if /i "%multistream_choice%"=="y" (
     echo [INFO] Starting MultiStream Manager...
@@ -41,6 +41,7 @@ start "YouTube Sentinel Bot" cmd /k "node youtube-bot\bot.js"
 
 echo.
 echo  All guardians started in their own windows:
+echo   - Stream Check  (http://127.0.0.1:8769)
 echo   - Chat Server   (yt-chat-server.js,  WS 8765/8766)
 echo   - Score Poller  (live-score-poller.js)
 echo   - Hockey Poller (hockey-score-poller.js, WS 8790)

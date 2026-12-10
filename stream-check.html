@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stream Check</title>
+<style>
+  :root {
+    --bg:#0d0f14; --card:#161a22; --card2:#1e232e; --line:#272d3a;
+    --txt:#eef0f5; --mut:#8e97a8;
+    --ok:#2fd67b; --warn:#ffc53d; --bad:#ff4d62;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--txt); font:14px/1.45 'Segoe UI',system-ui,sans-serif; padding:20px; }
+  main { max-width:1040px; margin:0 auto; }
+  .ok   { --c:var(--ok); }
+  .warn { --c:var(--warn); }
+  .bad  { --c:var(--bad); }
+
+  header { display:flex; align-items:center; gap:18px; padding:20px 24px; border-radius:16px; margin-bottom:16px;
+           background:linear-gradient(100deg, color-mix(in srgb,var(--c,#8e97a8) 20%,var(--card)), var(--card) 70%);
+           border:1px solid color-mix(in srgb,var(--c,#8e97a8) 45%,transparent); }
+  .lamp { width:52px; height:52px; border-radius:50%; background:var(--c,var(--mut)); flex:none;
+          display:grid; place-items:center; font-size:26px; font-weight:800; color:#0d0f14;
+          box-shadow:0 0 0 6px color-mix(in srgb,var(--c,#8e97a8) 20%,transparent); }
+  h1 { font-size:26px; font-weight:700; letter-spacing:-.3px; }
+  header p { color:var(--mut); }
+  .live { margin-left:auto; background:var(--bad); color:#fff; font-weight:800; padding:6px 14px; border-radius:8px; letter-spacing:1px; font-variant-numeric:tabular-nums; }
+
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+  .wide { grid-column:1 / -1; }
+  @media (max-width:720px) { .grid { grid-template-columns:minmax(0,1fr); } h1 { font-size:20px; } }
+  section { background:var(--card); border:1px solid var(--line); border-top:3px solid var(--c,var(--line)); border-radius:14px; padding:16px 18px; }
+  h2 { font-size:11px; letter-spacing:1.6px; text-transform:uppercase; color:var(--mut); margin-bottom:6px; }
+  .title { font-size:17px; font-weight:650; display:flex; gap:9px; align-items:center; }
+  .title::before { content:''; width:10px; height:10px; border-radius:50%; background:var(--c,var(--mut)); flex:none; }
+  .hint { color:var(--mut); margin-top:2px; overflow-wrap:anywhere; }
+  .body { margin-top:14px; display:flex; flex-direction:column; gap:10px; }
+
+  .mic { background:var(--card2); border-radius:10px; padding:10px 12px; }
+  .mic.off { opacity:.5; }
+  .mic-top { display:flex; justify-content:space-between; gap:10px; }
+  .mic-top b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; font-weight:700; letter-spacing:.6px; color:var(--mut); flex:none; }
+  .tag.red { color:var(--bad); }
+  .tag.green { color:var(--ok); }
+  .dev { color:var(--mut); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .meter { height:12px; border-radius:6px; margin-top:8px; background:#0b0d11; overflow:hidden; position:relative; }
+  .meter i { position:absolute; inset:0; background:linear-gradient(90deg,var(--ok) 0 68%,var(--warn) 68% 90%,var(--bad) 90%); clip-path:inset(0 100% 0 0); transition:clip-path .12s linear; }
+
+  .cams { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+  figure { background:#0b0d11; border-radius:10px; overflow:hidden; }
+  .frame { aspect-ratio:16/9; display:grid; place-items:center; color:var(--mut); font-size:12px; }
+  .frame img { width:100%; height:100%; object-fit:contain; }
+  figcaption { display:flex; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--card2); font-size:12px; }
+
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:8px; }
+  .stat { background:var(--card2); border-radius:10px; padding:9px 12px; }
+  .stat span { display:block; color:var(--mut); font-size:11px; }
+  .stat b { font-size:19px; font-variant-numeric:tabular-nums; }
+  .last { background:var(--card2); border-radius:10px; padding:10px 12px; overflow-wrap:anywhere; }
+  .last span { display:block; color:var(--mut); font-size:11px; }
+</style>
+</head>
+<body>
+<main>
+  <header id="overall">
+    <div class="lamp" id="lamp">…</div>
+    <div><h1 id="overall-title">Connecting…</h1><p id="overall-hint"></p></div>
+    <div class="live" id="live" hidden></div>
+  </header>
+
+  <div class="grid">
+    <section id="card-mic">
+      <h2>Microphone</h2><div class="title"></div><div class="hint"></div>
+      <div class="body" id="mics"></div>
+    </section>
+    <section id="card-camera">
+      <h2>Camera</h2><div class="title"></div><div class="hint"></div>
+      <div class="body"><div class="cams" id="cams"></div></div>
+    </section>
+    <section id="card-chat">
+      <h2>Chat bot</h2><div class="title"></div><div class="hint"></div>
+      <div class="body">
+        <div class="stats" id="bot-stats"></div>
+        <div class="last" id="last" hidden><span>Last greeting</span><div></div></div>
+      </div>
+    </section>
+    <section id="card-stream">
+      <h2>OBS stream</h2><div class="title"></div><div class="hint"></div>
+      <div class="body"><div class="stats" id="stream-stats"></div></div>
+    </section>
+    <section id="card-pc" class="wide">
+      <h2>This PC</h2><div class="title"></div><div class="hint"></div>
+      <div class="body"><div class="stats" id="pc-stats"></div></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const set = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+// Keep one element per item, so images and meters do not flicker on each refresh
+function sync(parent, items, create, update) {
+  const have = new Map([...parent.children].map(c => [c.dataset.key, c]));
+  for (const item of items) {
+    let node = have.get(item.name);
+    if (!node) { node = create(); node.dataset.key = item.name; parent.append(node); }
+    have.delete(item.name);
+    update(node, item);
+  }
+  have.forEach(node => node.remove());
+}
+
+function stats(parent, rows) {
+  sync(parent, rows.map(([name, value]) => ({ name, value })),
+    () => { const d = el('div', 'stat'); d.append(el('span'), el('b')); return d; },
+    (d, r) => { set(d.children[0], r.name); set(d.children[1], String(r.value)); });
+}
+
+function micRow() {
+  const row = el('div', 'mic');
+  const top = el('div', 'mic-top');
+  top.append(el('b'), el('span', 'tag'));
+  const meter = el('div', 'meter');
+  meter.append(el('i'));
+  row.append(top, el('div', 'dev'), meter);
+  return row;
+}
+
+function updateMic(row, m) {
+  row.classList.toggle('off', !m.onAir);
+  set(row.querySelector('b'), m.name);
+  set(row.querySelector('.dev'), m.device || 'device unknown');
+  const tag = row.querySelector('.tag');
+  set(tag, m.muted ? 'MUTED' : !m.onAir ? 'NOT IN SCENE' : m.heard ? 'HEARING' : 'SILENT');
+  tag.className = 'tag' + (m.muted ? ' red' : m.onAir && m.heard ? ' green' : '');
+  const level = m.muted ? 0 : Math.max(0, Math.min(100, (m.db + 60) / 60 * 100));
+  row.querySelector('i').style.clipPath = `inset(0 ${100 - level}% 0 0)`;
+}
+
+const CAM_LABEL = { live: 'LIVE', black: 'BLACK', frozen: 'FROZEN', nopicture: 'NO PICTURE', hidden: 'NOT IN SCENE', checking: 'CHECKING' };
+
+function camTile() {
+  const fig = el('figure');
+  const cap = el('figcaption');
+  cap.append(el('span'), el('span', 'tag'));
+  fig.append(el('div', 'frame'), cap);
+  return fig;
+}
+
+function updateCam(fig, c) {
+  const frame = fig.querySelector('.frame');
+  if (c.version) {
+    let img = frame.querySelector('img');
+    if (!img) { frame.textContent = ''; img = el('img'); img.alt = c.name; frame.append(img); }
+    if (img.dataset.version !== String(c.version)) {
+      img.dataset.version = c.version;
+      img.src = `/camera?name=${encodeURIComponent(c.name)}&v=${c.version}`;
+    }
+  } else {
+    set(frame, c.onAir ? 'no picture' : 'not shown to viewers');
+  }
+  const [name, tag] = fig.querySelector('figcaption').children;
+  set(name, c.name);
+  set(tag, CAM_LABEL[c.state] || c.state);
+  tag.className = 'tag' + (c.state === 'live' ? ' green' : c.state === 'hidden' || c.state === 'checking' ? '' : ' red');
+}
+
+const clock = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
+
+function render(s) {
+  $('overall').className = s.overall.level;
+  set($('lamp'), s.overall.level === 'ok' ? '✓' : s.overall.level === 'warn' ? '!' : '✕');
+  set($('overall-title'), s.overall.title);
+  set($('overall-hint'), s.overall.hint);
+  $('live').hidden = !s.stream.live;
+  if (s.stream.live) set($('live'), 'LIVE ' + clock(s.stream.seconds));
+
+  for (const [key, card] of Object.entries(s.cards)) {
+    const box = $('card-' + key);
+    box.classList.remove('ok', 'warn', 'bad');
+    box.classList.add(card.level);
+    set(box.querySelector('.title'), card.title);
+    set(box.querySelector('.hint'), card.hint);
+  }
+
+  sync($('mics'), s.mics, micRow, updateMic);
+  sync($('cams'), s.cameras, camTile, updateCam);
+
+  const x = s.stream;
+  stats($('stream-stats'), x.live === undefined ? [] : [
+    ['Bitrate', x.live ? x.kbps + ' kbps' : '—'],
+    ['Dropped frames', x.live ? x.dropped.toFixed(1) + '%' : '—'],
+    ['FPS', x.fps],
+    ['Recording', x.recording ? 'ON' : 'off'],
+  ]);
+
+  stats($('bot-stats'), [
+    ['AI model', s.ai.ok ? (s.ai.ms / 1000).toFixed(1) + 's' : s.ai.ok === null ? '…' : 'OFF'],
+    ['AI greetings', s.bot.running ? s.bot.ai : '—'],
+    ['Backup lines', s.bot.running ? s.bot.backup : '—'],
+    ['Last chat', s.chat.secondsAgo === null ? '—' : s.chat.secondsAgo < 60 ? s.chat.secondsAgo + 's ago' : Math.floor(s.chat.secondsAgo / 60) + 'm ago'],
+  ]);
+  const last = s.bot.running && s.bot.last;
+  $('last').hidden = !last;
+  if (last) set($('last').lastElementChild, `${last.source === 'ai' ? '🤖' : '📄 backup:'} ${last.text}`);
+
+  stats($('pc-stats'), [
+    ['CPU', s.pc.cpu + '%'],
+    ['Memory used', s.pc.ram + '%'],
+    ['Disk free', s.pc.diskGb === null ? '—' : Math.round(s.pc.diskGb) + ' GB'],
+    ['Internet', s.net.ok ? s.net.ms + ' ms' : s.net.ok === null ? '…' : 'DOWN'],
+  ]);
+}
+
+async function tick() {
+  try {
+    const res = await fetch('/status', { cache: 'no-store' });
+    render(await res.json());
+  } catch (e) {
+    $('overall').className = 'bad';
+    set($('lamp'), '✕');
+    set($('overall-title'), 'Stream Check is not running');
+    set($('overall-hint'), 'Run: node cyber-monitor.js');
+  }
+  setTimeout(tick, 200);
+}
+tick();
+</script>
+</body>
+</html>

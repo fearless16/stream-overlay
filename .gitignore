@@ -15,3 +15,5 @@ data/
 multistream/.tokens.json
 multistream/out/
 .sub_settings.json
+youtube-bot/bot-status.json
+youtube-bot/recent-greetings.json

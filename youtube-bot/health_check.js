@@ -18,7 +18,7 @@ for (const file of configs) {
     const fullPath = path.join(__dirname, file);
     if (!fs.existsSync(fullPath)) {
         if (file === 'session-users.json' || file === 'global-users.json') {
-            fs.writeFileSync(fullPath, "{}"); // create empty if missing
+            fs.writeFileSync(fullPath, "[]"); // create empty if missing (the bot expects a list)
             console.log(`  [OK] Created missing ${file}`);
         } else {
             console.error(`  [ERROR] Missing required file: ${file}`);

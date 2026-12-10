@@ -3,43 +3,73 @@
     {
       "channelId": "",
       "matchNames": ["shubham", "jhatku", "shubham-_-1837"],
-      "early": "shubham jhatku welcome! 🔥🔥"
+      "callThem": "Shubham jhatku",
+      "early": ["Shubham jhatku welcome! 🔥🔥", "Aa gaya apna Shubham jhatku 😎", "Shubham jhatku hazir, ab maza aayega"]
     },
     {
       "channelId": "",
       "matchNames": ["boss", "abhrojeet", "bose", "gudiya"],
-      "early": "Gudiya man is here! Welcome boss! 😎"
+      "callThem": "Boss",
+      "early": ["Gudiya man is here! Welcome boss! 😎", "Boss aa gaye, sab line me lag jao 😂", "Welcome boss, aapka hi intezaar tha"]
     },
     {
       "channelId": "",
       "matchNames": ["pulkit"],
-      "early": "Pulkit bhai ki entry! Welcome to the stream 🏏🔥"
+      "callThem": "Pulkit bhai",
+      "early": ["Pulkit bhai ki entry! Welcome to the stream 🏏🔥", "Lo Pulkit bhai bhi aa gaye, mehfil jam gayi", "Pulkit bhai namaste, aaj kya breaking news hai? 😂"]
     },
     {
       "channelId": "",
       "matchNames": ["yuvi", "yuvraj"],
-      "early": "Yuvi paaji in the house! Swagat hai 🔥",
-      "late": "Yuvi paaji late entry maar rahe hain, welcome! 🏏😎"
+      "callThem": "Yuvi paaji",
+      "early": ["Yuvi paaji in the house! Swagat hai 🔥", "Yuvi paaji aa gaye, chha gaye 😎"],
+      "late": ["Yuvi paaji late entry maar rahe hain, welcome! 🏏😎", "Yuvi paaji itni der? Chalo maaf kiya 😂"]
     },
     {
       "channelId": "",
       "matchNames": ["shekhawat", "shekawat"],
-      "early": "Shekhawat ji padhaar chuke hain! Khamma Ghani 🙏🔥",
-      "late": "Shekhawat ji, stream aadha nikal gaya! Der aaye durust aaye 😂"
+      "callThem": "Shekhawat ji",
+      "early": ["Shekhawat ji padhaar chuke hain! Khamma Ghani 🙏🔥", "Khamma Ghani Shekhawat ji, padharo 🙏"],
+      "late": ["Shekhawat ji, stream aadha nikal gaya! Der aaye durust aaye 😂", "Shekhawat ji ab padhare? Aapki kursi garam rakhi thi 😄"]
     },
     {
       "channelId": "",
       "matchNames": ["ayush"],
-      "early": "Ayush bhai is here! Let's go! 🚀🏏",
-      "late": "Ayush bhai entry time note karo, late ho gaya aaj! 😂😂"
+      "callThem": "Ayush bhai",
+      "early": ["Ayush bhai is here! Let's go! 🚀🏏", "Ayush bhai aa gaye, ab shuru karte hain"],
+      "late": ["Ayush bhai entry time note karo, late ho gaya aaj! 😂😂", "Ayush bhai kahan atak gaye the? 😄"]
     }
   ],
   "generic_new_user": [
-    "Welcome to the stream {name}! Make sure to subscribe 🏏🎉",
-    "Hey {name}, great to see a new face here! 🥳"
+    "Welcome to the stream! First time hai, last time nahi hona chahiye 😄",
+    "Arre naya chehra! Aaram se baitho, maza aayega",
+    "Hello ji, achha laga aap aaye 🙏",
+    "Pehli baar dikhe ho, chat me bolte rehna",
+    "Welcome yaar, apni team batao pehle 👀",
+    "Aaiye aaiye, sahi time pe aaye ho",
+    "Hey! Glad you dropped by, ruko thodi der",
+    "Swagat hai! Aaj ke baad regular ban jana 😄",
+    "Welcome! Jo bhi sawaal ho, seedha pooch lo",
+    "Nayi entry! Kahan se dekh rahe ho?",
+    "Hello hello, family me ek aur member 🙌",
+    "Aao yaar, yahan sab apne hi hain",
+    "Pehli mulakaat hai, aati rehni chahiye",
+    "Welcome dost, kaisa chal raha hai din?",
+    "Good to have you here, bindaas comment karo 👍",
+    "Oho, aaj ek naya dost mila"
   ],
   "generic_returning_user": [
-    "Welcome back {name}! 🏏",
-    "{name} is back in the chat! 🔥"
+    "Welcome back! Kaha gayab the? 😄",
+    "Arre aa gaye wapas, achha laga",
+    "Phir se mil gaye, kya haal hai?",
+    "Apne regular aa gaye 🙌",
+    "Good to see you again yaar",
+    "Aapki hi kami thi chat me",
+    "Wapas swagat hai, aaj kya scene hai?",
+    "Lo ji, purane dost hazir",
+    "Hello again! Din kaisa raha?",
+    "Aate rehte ho, dil khush kar dete ho 🙏",
+    "Wapas aa gaye, bahut sahi",
+    "Dekho kaun aaya, badhiya!"
   ]
 }
