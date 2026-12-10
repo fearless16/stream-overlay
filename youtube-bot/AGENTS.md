@@ -49,7 +49,8 @@ To run the real bot without posting or touching real data, set `BOT_DRY_RUN=1` a
 
 ## Files the bot writes
 
-All are ignored by git except `global-users.json`.
+All are ignored by git. `global-users.json` holds real viewers' details and this repo is
+public, so never commit it.
 
 | File                    | Holds                                      |
 |-------------------------|--------------------------------------------|
