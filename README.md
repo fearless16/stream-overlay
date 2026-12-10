@@ -30,9 +30,11 @@ OBS must be open with its WebSocket server on. Set `DIAG_MIC_NAME` in `.env` to 
 
 ## Chat greetings
 
-`youtube-bot/greeter.js` has the local model reply to each viewer's first message, and
-rejects replies that repeat earlier ones. Regulars and their nicknames (`callThem`) are in
-`youtube-bot/greetings.json`, along with the backup lines used when the model is off.
+The bot greets each viewer once per stream, when their first message arrives, and ignores
+everything they say after that. A local model writes the greeting (it does not answer the
+comment) and greetings that repeat earlier lines are rejected. Regulars and their nicknames
+(`callThem`) are in `youtube-bot/greetings.json`, along with the backup lines used when the
+model is off. How the code is laid out: `youtube-bot/AGENTS.md`.
 
 ## Real-mode setup
 
@@ -46,8 +48,8 @@ rejects replies that repeat earlier ones. Regulars and their nicknames (`callThe
 - `npm run mock` starts a fake chat/score feed on `ws://localhost:8770`. Open
   the overlay with `?ws=ws://localhost:8770` to use it; it does not touch the
   real server ports, YouTube or OBS.
-- `npm test` runs the automated test suites (multistream, portrait, animations,
-  sticker and money FX).
+- `npm test` runs the automated test suites (chat bot, multistream, portrait,
+  animations, sticker and money FX).
 
 ## Files
 

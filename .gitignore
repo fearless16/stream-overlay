@@ -17,3 +17,6 @@ multistream/out/
 .sub_settings.json
 youtube-bot/bot-status.json
 youtube-bot/recent-greetings.json
+youtube-bot/session.json
+youtube-bot/*.tmp
+youtube-bot/*.broken-*
